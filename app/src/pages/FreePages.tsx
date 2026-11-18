@@ -36,7 +36,8 @@ export function FreeList({ lang, isAdmin, onExpired }: { lang: Lang; isAdmin: bo
   }, [lang, onExpired]);
   if (error) return <p className="msg-error">{error}</p>;
   if (!rows) return <div className="loading">불러오는 중…</div>;
-  const groups = [...FREE_GROUPS.map((g) => g.title), '기타'];
+  // 묶음 = 홈페이지 메뉴의 대메뉴(메뉴에 없으면 기본 묶음), 메뉴 순서대로
+  const groups = [...new Set([...rows.map((r) => r.group), ...FREE_GROUPS.map((g) => g.title), '기타'])];
   return (
     <div className="editor-page">
       <div className="ed-bar">
@@ -47,6 +48,7 @@ export function FreeList({ lang, isAdmin, onExpired }: { lang: Lang; isAdmin: bo
         홈페이지의 사업분야·제품·탄소중립·정부지원·ESG 페이지 본문입니다. 주소는 바꿀 수 없습니다.
         {!isAdmin && ' HTML 로 만든 페이지는 배치 보호를 위해 관리자만 고칠 수 있습니다.'}
       </div>
+      <p className="muted">편집기로 수정: 글자·사진을 화면에서 바로 고칩니다(편집자 가능) · 코드로 수정(관리자): 배치가 복잡한 페이지라 HTML 코드를 직접 고칩니다.</p>
       {groups.map((g) => {
         const list = rows.filter((r) => r.group === g);
         if (!list.length) return null;
@@ -61,7 +63,7 @@ export function FreeList({ lang, isAdmin, onExpired }: { lang: Lang; isAdmin: bo
                     {locked ? <span className="muted">{r.title}</span> : <a href={to} onClick={linkClick(to)}>{r.title}</a>}
                     <small className="muted">{r.path}</small>
                     <span className="ed-gap" />
-                    <small className={`chip${r.mode === 'visual' ? ' on' : ''}`}>{r.mode === 'visual' ? '편집기' : 'HTML'}</small>
+                    <small className={`chip${r.mode === 'visual' ? ' on' : ''}`}>{r.mode === 'visual' ? '편집기로 수정' : '코드로 수정(관리자)'}</small>
                     {locked && <small className="muted">관리자만</small>}
                     {r.broken && <small className="msg-error">파일 형식 오류</small>}
                   </li>

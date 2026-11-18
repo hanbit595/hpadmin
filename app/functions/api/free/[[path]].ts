@@ -8,12 +8,33 @@ import { isLang, sitePath, type Lang } from '../../../shared/boards';
 import { ContentError, NAME, OWNER, contentBranch, getFile, graphql, putFile } from '../../../server/content';
 import { FormatError, parseMd, rebuild } from '../../../server/frontmatter';
 import { fail, json, readJson, type Env } from '../../../server/http';
+import { parse } from 'yaml';
 import { resolvePaths } from '../../../server/resolve';
 import { audit, getSession, type SessionUser } from '../../../server/session';
 import { setPostRefs } from '../../../server/uploads';
 import { checkUploadsExist } from '../posts/[[path]]';
 
-type Entries = { repository: { folder: { entries: { name: string; object: { text: string | null } | null }[] } | null } };
+type Entries = {
+  repository: { folder: { entries: { name: string; object: { text: string | null } | null }[] } | null; menu: { text: string | null } | null };
+};
+
+/** menu.yml 에서 주소(link) → 메뉴 이름(소메뉴 우선, 없으면 대메뉴)과 묶음(대메뉴 이름) */
+function menuNames(text: string | null | undefined): Map<string, { label: string; group: string; order: number }> {
+  const out = new Map<string, { label: string; group: string; order: number }>();
+  const norm = (l: unknown) => String(l ?? '').trim().replace(/^https?:\/\/(www\.)?hanbitinnotech\.com/i, '').split(/[?#]/)[0];
+  try {
+    const data = (parse(text ?? '') ?? {}) as { menu?: { label?: unknown; link?: unknown; items?: { label?: unknown; link?: unknown }[] }[] };
+    for (const m of data.menu ?? []) {
+      const group = String(m.label ?? '').trim();
+      for (const it of m.items ?? [])
+        if (it.link && it.label && !out.has(norm(it.link))) out.set(norm(it.link), { label: String(it.label).trim(), group, order: out.size });
+      if (m.link && m.label && !out.has(norm(m.link))) out.set(norm(m.link), { label: group, group, order: out.size });
+    }
+  } catch {
+    // 메뉴 파일을 못 읽으면 파일 이름으로 표시
+  }
+  return out;
+}
 
 const isVisual = (fm: Record<string, unknown>) => String(fm.editor_mode ?? '').toLowerCase() === 'visual';
 const DENY_HTML = 'HTML 로 만든 페이지는 관리자만 고칠 수 있습니다(배치·슬라이드 보호). 편집기 페이지만 고칠 수 있습니다.';
@@ -23,10 +44,12 @@ async function list(env: Env, lang: Lang) {
   const dir = freeDir(lang);
   const q = await graphql<Entries>(
     env,
-    `query($o:String!,$n:String!,$e:String!){repository(owner:$o,name:$n){
-      folder:object(expression:$e){... on Tree{entries{name object{... on Blob{text}}}}}}}`,
-    { o: OWNER, n: NAME, e: `${branch}:${dir}` },
+    `query($o:String!,$n:String!,$e:String!,$m:String!){repository(owner:$o,name:$n){
+      folder:object(expression:$e){... on Tree{entries{name object{... on Blob{text}}}}}
+      menu:object(expression:$m){... on Blob{text}}}}`,
+    { o: OWNER, n: NAME, e: `${branch}:${dir}`, m: `${branch}:cms/${lang === 'en' ? 'en/' : ''}settings/menu.yml` },
   );
+  const names = menuNames(q.repository.menu?.text);
   const folder = q.repository.folder;
   if (!folder) throw new ContentError(404, `저장소(${branch})에 ${dir}/ 폴더가 없습니다. 홈페이지 쪽 작업이 먼저 반영되어야 합니다.`);
   const items = folder.entries
@@ -35,11 +58,14 @@ async function list(env: Env, lang: Lang) {
       const name = e.name.slice(0, -3);
       try {
         const md = parseMd(e.object?.text ?? '', `${dir}/${e.name}`);
-        return { name, title: String(md.fm.title ?? name), path: String(md.fm.path ?? ''), mode: isVisual(md.fm) ? 'visual' : 'html', group: groupOf(name) };
+        const path = String(md.fm.path ?? '').trim();
+        const hit = names.get(path);
+        return { name, title: hit?.label ?? name, path, mode: isVisual(md.fm) ? 'visual' : 'html', group: hit?.group || groupOf(name), order: hit?.order ?? 9999 };
       } catch {
-        return { name, title: name, path: '', mode: 'html', group: groupOf(name), broken: true };
+        return { name, title: name, path: '', mode: 'html', group: groupOf(name), order: 9999, broken: true };
       }
     });
+  items.sort((x, y) => x.order - y.order || x.name.localeCompare(y.name));
   return json({ ok: true, items, branch });
 }
 
