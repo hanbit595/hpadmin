@@ -247,7 +247,10 @@
   칸: lang(ko|en), customer_type(personal|company|public 또는 개인|기업|공공), place(house|building|factory|parking|land|etc 또는 한국어),
   region, scale(선택), interest(선택), name, phone, email, message, agree(true|on|1), website(숨김 스팸 칸, 비워 둠).
   JSON 또는 form 전송. 응답 {ok, message} / {ok:false, error, field}. 같은 IP 10분 3건(429). 스팸은 저장 없이 ok.
-  RESEND_API_KEY 가 있으면 NOTIFY_EMAIL(기본 hkele@hanmail.net)로 알림(보내는 주소 NOTIFY_FROM, 기본 Resend 시험 주소).
+  알림 받는 주소 = D1 app_settings.notify_email(마이그레이션 0005, 관리자 "문의 설정" 화면, 형식 검사·audit settings_save) → 환경변수 NOTIFY_EMAIL.
+  주소가 없거나 RESEND_API_KEY 가 없으면 메일 없이 저장만 하고 오류 로그. 보내는 주소 MAIL_FROM(없으면 onboarding@resend.dev). 주소는 코드·SQL 에 쓰지 않는다.
+- 공개 스위치(홈페이지 쪽과 약속한 키): cms/faq.yml·cms/en/faq.yml 맨 위 public(FAQ 화면, 질문별은 visible),
+  cms/settings/site.yml·cms/en/settings/site.yml 의 inquiry_public(회사정보 화면, 관리자만, 켤 때 확인창). 칸이 없으면 맨 위(머리 주석 다음)에 한 줄로 넣는다.
 - 문의함 /api/inquiries: 목록·상세(열면 신규→확인)·상태·메모·CSV(export)·1년 지난 완료 삭제(purge, 관리자). audit inquiry_update·inquiry_export·inquiry_purge.
 
 ## 7. 대표 계정

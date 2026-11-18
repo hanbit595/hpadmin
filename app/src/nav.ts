@@ -38,6 +38,7 @@ export const MENU: MenuGroup[] = [
     ],
   },
   { title: '문의', items: [{ key: 'inquiries', ko: '문의함' }] },
+  { title: '', adminOnly: true, items: [{ key: 'inquiry-settings', ko: '문의 설정' }] },
   {
     title: '사이트 설정',
     adminOnly: true,

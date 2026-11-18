@@ -14,6 +14,7 @@ const LocationPage = lazy(() => import('./docs/SectionPages').then((m) => ({ def
 const MenuSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.MenuSettings })));
 const SiteSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.SiteSettings })));
 const PopupsSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.PopupsSettings })));
+const InquirySettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.InquirySettings })));
 
 type DocProps = { lang: Lang; onExpired: () => void; isAdmin: boolean };
 /** 회사 페이지·사이트 설정 화면(메뉴 키 → 화면). key 로 언어가 바뀌면 새로 읽는다 */
@@ -27,6 +28,7 @@ const DOC_PAGES: Record<string, (p: DocProps) => ReactNode> = {
   menu: (p) => <MenuSettings key={p.lang} lang={p.lang} onExpired={p.onExpired} />,
   site: (p) => <SiteSettings key={p.lang} lang={p.lang} onExpired={p.onExpired} />,
   popups: (p) => <PopupsSettings key={p.lang} lang={p.lang} onExpired={p.onExpired} />,
+  'inquiry-settings': (p) => <InquirySettings onExpired={p.onExpired} />,
 };
 import DeployToast from './DeployToast';
 import { Account, AuditLog, Users } from './pages/AccountPages';

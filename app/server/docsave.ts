@@ -6,7 +6,7 @@ import { resolvePaths } from './resolve';
 import { audit, type SessionUser } from './session';
 import { missingPaths, siteMeta } from './sitefiles';
 import { setPostRefs } from './uploads';
-import { YamlPatchError, patchYaml, readYaml } from './yamlpatch';
+import { YamlPatchError, insertTopKey, patchYaml, readYaml } from './yamlpatch';
 
 export type DocName = PageName | SettingName;
 export const PAGE_NAMES: PageName[] = ['cert', 'history', 'hanbit', 'esg', 'location', 'faq'];
@@ -35,6 +35,14 @@ export function docPath(lang: string, name: DocName): string {
   if (name === 'faq') return `cms/${lang === 'en' ? 'en/' : ''}faq.yml`;
   const kind = (PAGE_NAMES as string[]).includes(name) ? 'pages' : 'settings';
   return `cms/${lang === 'en' ? 'en/' : ''}${kind}/${name}.yml`;
+}
+
+/** 홈페이지 쪽과 약속한 공개 스위치(맨 위 한 줄): faq.yml public, site.yml inquiry_public */
+const TOP_FLAG: Partial<Record<DocName, string>> = { faq: 'public', site: 'inquiry_public' };
+
+function insertTopFlag(text: string, name: DocName, data: unknown): { text: string; data: unknown } {
+  const key = TOP_FLAG[name];
+  return key ? insertTopKey(text, key, data) : { text, data };
 }
 
 function imagesIn(v: unknown, out: string[] = []): string[] {
@@ -82,7 +90,9 @@ export async function putDoc(env: Env, request: Request, user: SessionUser, lang
 
   let patched: { text: string; changed: boolean };
   try {
-    patched = patchYaml(file.text, input.data);
+    const top = insertTopFlag(file.text, name, input.data);
+    patched = patchYaml(top.text, top.data);
+    if (top.text !== file.text) patched.changed = true;
   } catch (e) {
     if (e instanceof YamlPatchError) return fail(400, e.message);
     throw e;

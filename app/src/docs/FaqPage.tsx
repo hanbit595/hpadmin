@@ -41,6 +41,17 @@ export default function FaqPage({ lang, onExpired }: { lang: 'ko' | 'en'; onExpi
       siteUrl={lang === 'en' ? 'https://hanbitinnotech.com/en/index.html' : 'https://hanbitinnotech.com/'}
       note="자주 묻는 질문입니다. 위에서부터 이 순서로 나옵니다. 노출을 끄면 홈페이지에서만 숨겨집니다."
     >
+      <Card title="홈페이지 공개">
+        <div className="card-row wrap">
+          <Switch label={`FAQ 공개${lang === 'en' ? ' (영문 홈페이지)' : ''}`} checked={d.public === true} onChange={(v) => doc.setData({ ...d, public: v })} />
+          <small className="muted">끄면 홈페이지에 FAQ 가 나오지 않습니다. 바꾼 뒤 [저장하고 홈페이지에 반영]을 눌러 주세요.</small>
+        </div>
+        {d.public === true && !items.some((it) => it.visible !== false) && (
+          <div className="notice notice-error" role="status">
+            질문이 없어 홈페이지에는 안 보입니다. 노출을 켠 질문을 1개 이상 추가해 주세요.
+          </div>
+        )}
+      </Card>
       <Card>
         <div className="card-row wrap">
           <div className="chips" role="group" aria-label="분류 필터">

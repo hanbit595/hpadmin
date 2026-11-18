@@ -1,9 +1,11 @@
 // POST /api/inquiry : 홈페이지 견적문의 받기(공개, 로그인 불필요). 3-2f
 // - https://hanbitinnotech.com 에서만(CORS). 숨김 칸(website)에 값이 있으면 스팸으로 보고 저장하지 않음(성공처럼 응답)
 // - 같은 IP 10분에 3건까지, 필수값·이메일·전화 형식·개인정보 동의 검사. D1 inquiries 에만 저장(GitHub 저장 안 함)
-// - RESEND_API_KEY 가 있으면 NOTIFY_EMAIL(기본 hkele@hanmail.net)로 알림 메일
+// - 알림 메일: 받는 주소 = D1 설정(notify_email, "문의 설정" 화면) → 환경변수 NOTIFY_EMAIL 순서.
+//   주소나 RESEND_API_KEY 가 없으면 메일 없이 저장만 하고 오류 로그. 보내는 주소 = MAIL_FROM, 없으면 onboarding@resend.dev
 import { sha256Hex } from '../../server/crypto';
 import type { Env } from '../../server/http';
+import { getSetting } from '../../server/appsettings';
 
 const ORIGINS = ['https://hanbitinnotech.com', 'https://www.hanbitinnotech.com'];
 const CUSTOMER: Record<string, string> = { personal: '개인', company: '기업', public: '공공' };
@@ -11,7 +13,7 @@ const PLACE: Record<string, string> = { house: '주택지붕', building: '건물
 const LIMIT = 3;
 const WINDOW_MS = 10 * 60 * 1000;
 
-type InqEnv = Env & { RESEND_API_KEY?: string; NOTIFY_EMAIL?: string; NOTIFY_FROM?: string; ADMIN_URL?: string };
+type InqEnv = Env & { RESEND_API_KEY?: string; NOTIFY_EMAIL?: string; MAIL_FROM?: string; ADMIN_URL?: string };
 
 function cors(origin: string | null): Record<string, string> {
   const h: Record<string, string> = { Vary: 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
@@ -93,11 +95,16 @@ export const onRequestPost: PagesFunction<InqEnv> = async ({ request, env, waitU
     .bind(en ? 'en' : 'ko', d.customer_type, d.place, d.region, d.scale, d.interest, d.name, d.phone, d.email, d.message, now, ipHash, (request.headers.get('User-Agent') ?? '').slice(0, 300), now, now)
     .first<{ id: number }>();
 
-  if (env.RESEND_API_KEY && row) waitUntil(notify(env, row.id, d, en).catch(() => undefined));
+  if (row) waitUntil(notify(env, row.id, d, en).catch((e) => console.error('문의 알림 메일 오류', row.id, e instanceof Error ? e.message : e)));
   return reply(origin, 200, { ok: true, message: t('문의가 접수되었습니다. 담당자가 확인 후 연락드리겠습니다.', 'Thank you. We will contact you soon.') });
 };
 
 async function notify(env: InqEnv, id: number, d: Record<string, string>, en: boolean) {
+  const to = (await getSetting(env, 'notify_email').catch(() => '')) || (env.NOTIFY_EMAIL ?? '').trim();
+  if (!to || !env.RESEND_API_KEY) {
+    console.error(`문의 #${id} 저장됨, 알림 메일 안 보냄: ${!to ? '받는 주소 없음(문의 설정·NOTIFY_EMAIL)' : ''}${!to && !env.RESEND_API_KEY ? ', ' : ''}${!env.RESEND_API_KEY ? 'RESEND_API_KEY 없음' : ''}`);
+    return;
+  }
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const admin = env.ADMIN_URL ?? 'https://admin.hanbitinnotech.com';
   const rows: [string, string][] = [
@@ -110,12 +117,12 @@ async function notify(env: InqEnv, id: number, d: Record<string, string>, en: bo
     ['이메일', d.email],
     ['내용', d.message.slice(0, 500)],
   ];
-  await fetch('https://api.resend.com/emails', {
+  const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: env.NOTIFY_FROM ?? 'HANBIT 홈페이지 <onboarding@resend.dev>',
-      to: [env.NOTIFY_EMAIL ?? 'hkele@hanmail.net'],
+      from: env.MAIL_FROM?.trim() || 'HANBIT 홈페이지 <onboarding@resend.dev>',
+      to: [to],
       reply_to: d.email,
       subject: `[새 견적문의] ${d.name} · ${d.region}`,
       html: `<h2>새 견적문의 #${id}</h2><table>${rows
@@ -124,4 +131,5 @@ async function notify(env: InqEnv, id: number, d: Record<string, string>, en: bo
         .join('')}</table><p><a href="${admin}/ko/inquiries/${id}">관리자 문의함에서 보기</a></p>`,
     }),
   });
+  if (!res.ok) console.error(`문의 #${id} 알림 메일 실패: Resend ${res.status}`);
 }

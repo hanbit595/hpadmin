@@ -172,6 +172,7 @@ interface Site {
 export function SiteSettings({ lang, onExpired }: Props) {
   const doc = useDoc<Site>('settings', lang, 'site', onExpired);
   const del = useConfirmDelete();
+  const [askInq, setAskInq] = useState(false);
   const d = doc.data;
   if (doc.error) return <p className="msg-error">{doc.error}</p>;
   if (!d) return <div className="loading">불러오는 중…</div>;
@@ -231,6 +232,39 @@ export function SiteSettings({ lang, onExpired }: Props) {
           onError={err}
         />
       </Card>
+      <Card title="견적문의">
+        <div className="card-row wrap">
+          <Switch
+            label={`견적문의 공개${lang === 'en' ? ' (영문 홈페이지)' : ''}`}
+            checked={d.inquiry_public === true}
+            onChange={(v) => (v ? setAskInq(true) : set(['inquiry_public'], false))}
+          />
+          <small className="muted">켜면 홈페이지에 견적문의 양식이 나옵니다. 바꾼 뒤 [저장하고 홈페이지에 반영]을 눌러 주세요.</small>
+        </div>
+      </Card>
+      {askInq && (
+        <div className="modal-back" role="presentation">
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="inq-ask">
+            <h2 id="inq-ask">견적문의를 공개할까요?</h2>
+            <p>서버 배포·메일 시험을 마쳤나요? 마치지 않았으면 고객 문의를 놓칠 수 있습니다.</p>
+            <div className="modal-btns">
+              <button type="button" className="btn-outline" onClick={() => setAskInq(false)} autoFocus>
+                취소
+              </button>
+              <button
+                type="button"
+                className="btn-save"
+                onClick={() => {
+                  set(['inquiry_public'], true);
+                  setAskInq(false);
+                }}
+              >
+                마쳤습니다, 켜기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {lang === 'ko' && (
         <Card title="기본 설정">
           <label className="f">
@@ -362,6 +396,64 @@ export function PopupsSettings({ lang, onExpired }: Props) {
         + 팝업 추가
       </button>
       {del.modal}
+    </DocLayout>
+  );
+}
+
+// ───── 문의 설정(관리자만, D1): 견적문의 알림 받는 주소 ─────
+const MAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]{2,}$/;
+type InqInfo = { email: string; envEmail: boolean; hasKey: boolean; hasFrom: boolean };
+
+export function InquirySettings({ onExpired }: { onExpired: () => void }) {
+  const [info, setInfo] = useState<InqInfo | null>(null);
+  const [email, setEmail] = useState('');
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    void request<InqInfo>('GET', '/api/settings/inquiry').then((r) => {
+      if (r.status === 401) return onExpired();
+      if (!r.ok || !r.data) return setMsg({ kind: 'error', text: r.error ?? '읽지 못했습니다.' });
+      setInfo(r.data);
+      setEmail(r.data.email);
+    });
+  }, [onExpired]);
+  if (!info) return msg ? <p className="msg-error">{msg.text}</p> : <div className="loading">불러오는 중…</div>;
+  const v = email.trim();
+  const bad = !!v && !MAIL_RE.test(v);
+  const save = async () => {
+    setSaving(true);
+    setMsg(null);
+    const r = await request<{ email: string; unchanged?: boolean }>('PUT', '/api/settings/inquiry', { email: v });
+    setSaving(false);
+    if (r.status === 401) return onExpired();
+    if (!r.ok || !r.data) return setMsg({ kind: 'error', text: r.error ?? '저장하지 못했습니다.' });
+    setInfo({ ...info, email: r.data.email });
+    setMsg({ kind: 'ok', text: r.data.unchanged ? '바뀐 내용이 없습니다.' : '저장했습니다. 다음 문의부터 이 주소로 알림이 갑니다.' });
+  };
+  return (
+    <DocLayout
+      title="문의 설정"
+      group="문의"
+      dirty={v !== info.email && !bad}
+      saving={saving}
+      onSave={() => void save()}
+      msg={msg}
+      siteUrl={HOME.ko}
+      note="홈페이지 견적문의가 들어오면 알림 메일을 받을 주소입니다. 도메인 인증 전에는 Resend 가입 메일로만 받을 수 있습니다."
+    >
+      <Card title="알림 받는 주소">
+        <label className="f">
+          <span>메일 주소</span>
+          <input type="email" value={email} maxLength={120} placeholder="name@example.com" onChange={(e) => setEmail(e.target.value)} />
+          {bad ? <small className="msg-error">메일 주소 형식이 올바르지 않습니다(1개만).</small> : <small>비우고 저장하면 서버 기본 주소(NOTIFY_EMAIL)를 씁니다.</small>}
+        </label>
+        <ul className="muted">
+          <li>서버 기본 주소(NOTIFY_EMAIL): {info.envEmail ? '있음' : '없음'}</li>
+          <li>메일 발송 키(RESEND_API_KEY): {info.hasKey ? '있음' : '없음 — 문의는 저장만 되고 메일은 가지 않습니다'}</li>
+          <li>보내는 주소(MAIL_FROM): {info.hasFrom ? '있음' : '없음 — onboarding@resend.dev 로 보냅니다'}</li>
+          {!info.email && !info.envEmail && <li className="msg-error">받는 주소가 없어 문의는 저장만 되고 메일은 가지 않습니다.</li>}
+        </ul>
+      </Card>
     </DocLayout>
   );
 }

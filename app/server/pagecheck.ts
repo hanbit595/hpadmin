@@ -182,6 +182,7 @@ function location(d: O, officeNames: string[]) {
 
 // FAQ(3-2f): items[{category, question, answer(HTML), order, visible}] — 빈 목록 허용
 function faq(d: O) {
+  flag(d.public, 'FAQ 공개');
   list(d, 'items', '', false).forEach((x, i) => {
     const it = obj(x, `${i + 1}번째 질문`);
     const w = `${i + 1}번째 질문`;
@@ -215,6 +216,7 @@ function menu(d: O, refs: Refs) {
 }
 
 function site(d: O, refs: Refs, lang: string) {
+  flag(d.inquiry_public, '견적문의 공개');
   list(d, 'offices', '').forEach((x, i) => {
     const o = obj(x, `사업장 ${i + 1}번째`);
     text(o.name, `사업장 ${i + 1}번째 이름`);

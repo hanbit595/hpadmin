@@ -256,6 +256,22 @@ export function patchYaml(src: string, next: unknown): { text: string; changed: 
   return { text, changed: text !== src };
 }
 
+/** 켜기/끄기 칸(key)이 파일에 없고 data 에 있으면 맨 위(머리 주석 다음)에 한 줄로 넣는다. 다른 줄·주석은 그대로.
+ *  data 는 그 칸을 맨 앞으로 옮겨 돌려준다(patchYaml 확인과 순서를 맞춤) */
+export function insertTopKey(text: string, key: string, data: unknown): { text: string; data: unknown } {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { text, data };
+  const d = data as Record<string, unknown>;
+  const cur = readYaml(text) as Record<string, unknown> | null;
+  if (typeof d[key] !== 'boolean' || (cur && key in cur)) return { text, data };
+  const lines = text.split('\n');
+  let i = 0;
+  while (i < lines.length && lines[i] !== '---' && /^\s*(#.*)?$/.test(lines[i])) i++;
+  if (lines[i] === '---') i++;
+  lines.splice(i, 0, `${key}: ${d[key]}`);
+  const { [key]: v, ...rest } = d;
+  return { text: lines.join('\n'), data: { [key]: v, ...rest } };
+}
+
 export function readYaml(src: string): unknown {
   const doc = parseDocument(src);
   if (doc.errors.length) throw new YamlPatchError(`파일 형식 오류: ${doc.errors[0].message.split('\n')[0]}`);
