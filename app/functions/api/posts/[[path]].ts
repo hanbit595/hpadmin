@@ -92,7 +92,7 @@ async function onPut(env: Env, request: Request, user: SessionUser, t: Required<
 }
 
 /** 새로 적힌 /uploads/… 파일이 저장소에 실제로 있는지(올리기 실패한 사진을 가리키는 글을 막음) */
-async function checkUploadsExist(env: Env, text: string, before: string) {
+export async function checkUploadsExist(env: Env, text: string, before: string) {
   const old = new Set(uploadRefs(before));
   const added = uploadRefs(text).filter((u) => !old.has(u));
   for (const u of added.slice(0, 30)) {

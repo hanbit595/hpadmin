@@ -14,6 +14,8 @@ const LocationPage = lazy(() => import('./docs/SectionPages').then((m) => ({ def
 const MenuSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.MenuSettings })));
 const SiteSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.SiteSettings })));
 const PopupsSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.PopupsSettings })));
+const FreeList = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeList })));
+const FreeEditor = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeEditor })));
 const InquirySettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.InquirySettings })));
 
 type DocProps = { lang: Lang; onExpired: () => void; isAdmin: boolean };
@@ -135,6 +137,16 @@ export default function Shell({
         )}
         <Dashboard user={user} lang={lang} summary={summary} onExpired={onExpired} />
       </>
+    );
+  else if (key === 'free')
+    page = (
+      <Suspense fallback={<div className="loading">불러오는 중…</div>}>
+        {sub ? (
+          <FreeEditor key={`${lang}/${sub}`} lang={lang} name={sub} isAdmin={isAdmin} onExpired={onExpired} />
+        ) : (
+          <FreeList key={lang} lang={lang} isAdmin={isAdmin} onExpired={onExpired} />
+        )}
+      </Suspense>
     );
   else if (!found || (sub && !isBoard(key)))
     page = <Placeholder title="없는 화면" message="주소가 올바르지 않습니다. 왼쪽 메뉴에서 선택해 주세요." lang={lang} />;

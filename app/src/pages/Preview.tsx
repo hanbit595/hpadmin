@@ -5,7 +5,7 @@ import { SITE, isKoMedia, type Board, type Lang } from '../../shared/boards';
 import { displayHtml, displayUrl, type AssetCtx } from '../assets';
 import type { Form } from './PostEditor';
 
-const CSS = [
+export const CSS = [
   'theme/basic/css/default.css',
   'js/font-awesome/css/font-awesome.min.css',
   'theme/basic/css/base.css',

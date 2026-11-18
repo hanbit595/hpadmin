@@ -32,11 +32,12 @@ export const MENU: MenuGroup[] = [
       { key: 'cert', ko: '인증 및 수상', en: 'Certifications', count: 'cert', stage: '3-2d' },
       { key: 'history', ko: '연혁', en: 'History', stage: '3-2d' },
       { key: 'hanbit', ko: '회사소개', en: 'About Us', stage: '3-2d' },
-      { key: 'esg', ko: 'ESG 경영', en: 'ESG', stage: '3-2d' },
       { key: 'location', ko: 'Contact', stage: '3-2d' },
       { key: 'faq', ko: 'FAQ' },
     ],
   },
+  // 사업분야·제품·탄소중립·정부지원·ESG 페이지 본문(cms/free). 옛 "ESG 경영" 데이터 화면(esg.yml)은 메뉴에서 뺐다
+  { title: '사업 페이지', items: [{ key: 'free', ko: '사업 페이지', en: 'Business Pages' }] },
   { title: '문의', items: [{ key: 'inquiries', ko: '문의함' }] },
   { title: '', adminOnly: true, items: [{ key: 'inquiry-settings', ko: '문의 설정' }] },
   {

@@ -251,6 +251,11 @@
   주소가 없거나 RESEND_API_KEY 가 없으면 메일 없이 저장만 하고 오류 로그. 보내는 주소 MAIL_FROM(없으면 onboarding@resend.dev). 주소는 코드·SQL 에 쓰지 않는다.
 - 공개 스위치(홈페이지 쪽과 약속한 키): cms/faq.yml·cms/en/faq.yml 맨 위 public(FAQ 화면, 질문별은 visible),
   cms/settings/site.yml·cms/en/settings/site.yml 의 inquiry_public(회사정보 화면, 관리자만, 켤 때 확인창). 칸이 없으면 맨 위(머리 주석 다음)에 한 줄로 넣는다.
+- 사업 페이지(자유 페이지, 2026-11-18): cms/free/<이름>.md·cms/en/free/<이름>.md(국·영 각 21개), 머리말 title·path(수정 불가)·editor_mode(html|visual) + 본문 HTML.
+  /api/free/{lang}(목록)·/api/free/{lang}/{name}(GET·PUT {sha, body}, 본문만). visual 7개는 편집기(편집자 가능), 나머지 html 은 관리자만(서버 403).
+  저장 전 정리: script·on* 속성·javascript: 주소 제거, iframe 은 youtube.com·youtube-nocookie.com 만, 홈페이지 절대주소 → / 주소. HTML 주석 보존,
+  <!--hb-script-N--> 이 빠지면 400. 무변경이면 커밋 안 함. audit free_save. 탄소중립 4개 상단 제목·소개는 틀에 있어 대상 아님.
+  옛 "ESG 경영" 데이터 화면(esg.yml)은 메뉴에서 뺐다(파일·API 는 그대로).
 - 문의함 /api/inquiries: 목록·상세(열면 신규→확인)·상태·메모·CSV(export)·1년 지난 완료 삭제(purge, 관리자). audit inquiry_update·inquiry_export·inquiry_purge.
 
 ## 7. 대표 계정

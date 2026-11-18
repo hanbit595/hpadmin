@@ -17,6 +17,12 @@ interface Props {
   onFiles?: (files: File[]) => Promise<{ href: string; name: string; label: string }[]>;
   /** 바깥에서 본문을 바꿨을 때(첨부 삭제 등) 올리는 번호: 편집기 내용을 html 로 다시 맞춘다 */
   syncKey?: number;
+  /** HTML 모드 버튼 숨김(편집자) */
+  htmlDisabled?: boolean;
+  /** HTML → 편집기로 바꿀 때 먼저 묻는 말(사업 페이지: 배치·슬라이드 경고) */
+  editorWarning?: string;
+  /** 사진을 넣을 때 설명 문구(alt)를 묻는다 */
+  askAlt?: boolean;
 }
 
 function Icon({ d }: { d: string }) {
@@ -27,7 +33,7 @@ function Icon({ d }: { d: string }) {
   );
 }
 
-export default function RichEditor({ html, mode, onModeChange, onChange, onImages, onFiles, syncKey }: Props) {
+export default function RichEditor({ html, mode, onModeChange, onChange, onImages, onFiles, syncKey, htmlDisabled, editorWarning, askAlt }: Props) {
   const imgInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
@@ -73,10 +79,13 @@ export default function RichEditor({ html, mode, onModeChange, onChange, onImage
     if (!editor || !onImagesRef.current) return;
     const paths = await onImagesRef.current(files);
     if (!paths.length) return;
+    const alts = paths.map((_, i) =>
+      askAlt ? (window.prompt(`사진 설명 문구(alt)를 넣어 주세요${paths.length > 1 ? ` (${i + 1}/${paths.length})` : ''}. 화면을 못 보는 분께 읽어 주는 글입니다.`, '') ?? '').trim() : '',
+    );
     editor
       .chain()
       .focus()
-      .insertContent(paths.map((src) => ({ type: 'image', attrs: { src, alt: '' } })))
+      .insertContent(paths.map((src, i) => ({ type: 'image', attrs: { src, alt: alts[i] } })))
       .run();
   }
 
@@ -115,6 +124,7 @@ export default function RichEditor({ html, mode, onModeChange, onChange, onImage
   function switchTo(next: BodyMode) {
     if (next === mode || !editor) return;
     if (next === 'editor') {
+      if (editorWarning && !window.confirm(editorWarning)) return;
       const loss = editorLoss(html);
       if (
         loss &&
@@ -219,9 +229,11 @@ export default function RichEditor({ html, mode, onModeChange, onChange, onImage
           <button type="button" className={isEditor ? 'on' : ''} aria-pressed={isEditor} onClick={() => switchTo('editor')}>
             편집기
           </button>
-          <button type="button" className={!isEditor ? 'on' : ''} aria-pressed={!isEditor} onClick={() => switchTo('html')}>
-            HTML
-          </button>
+          {!htmlDisabled && (
+            <button type="button" className={!isEditor ? 'on' : ''} aria-pressed={!isEditor} onClick={() => switchTo('html')}>
+              HTML
+            </button>
+          )}
         </div>
       </div>
       <div hidden={!isEditor}>
