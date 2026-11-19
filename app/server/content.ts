@@ -146,6 +146,35 @@ export async function deleteFile(env: Env, path: string, sha: string, message: s
   return j.commit.sha;
 }
 
+/** 저장 대상 브랜치의 현재 커밋 번호 */
+export async function headCommit(env: Env): Promise<string> {
+  const res = await call(env, 'GET', `/repos/${REPO}/git/ref/heads/${contentBranch(env).split('/').map(enc).join('/')}`);
+  if (!res.ok) throw writeError(res);
+  return ((await res.json()) as { object: { sha: string } }).object.sha;
+}
+
+/** 여러 파일을 한 커밋으로 저장·삭제(text=null 이면 삭제). parent = 읽을 때의 커밋.
+ *  그 사이 브랜치가 움직였으면 409(다른 사람이 먼저 고침) */
+export async function commitFiles(env: Env, parent: string, files: { path: string; text: string | null }[], message: string): Promise<string> {
+  const branch = contentBranch(env);
+  const pc = await call(env, 'GET', `/repos/${REPO}/git/commits/${parent}`);
+  if (!pc.ok) throw writeError(pc);
+  const baseTree = ((await pc.json()) as { tree: { sha: string } }).tree.sha;
+  const tree = files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', ...(f.text === null ? { sha: null } : { content: f.text }) }));
+  const tr = await call(env, 'POST', `/repos/${REPO}/git/trees`, { base_tree: baseTree, tree });
+  if (!tr.ok) throw writeError(tr);
+  const treeSha = ((await tr.json()) as { sha: string }).sha;
+  const cr = await call(env, 'POST', `/repos/${REPO}/git/commits`, { message, tree: treeSha, parents: [parent] });
+  if (!cr.ok) throw writeError(cr);
+  const commit = ((await cr.json()) as { sha: string }).sha;
+  const ur = await call(env, 'PATCH', `/repos/${REPO}/git/refs/heads/${branch.split('/').map(enc).join('/')}`, { sha: commit, force: false });
+  // 빠른 진행(fast-forward)이 안 되면 422 → 다른 저장이 먼저 들어감
+  if (ur.status === 422 || ur.status === 409)
+    throw new ContentError(409, '다른 사람이 먼저 홈페이지 파일을 고쳤습니다. 목록을 다시 연 뒤 다시 시도해 주세요(저장하지 않았습니다).');
+  if (!ur.ok) throw writeError(ur);
+  return commit;
+}
+
 /** GraphQL (토큰 필요) */
 export async function graphql<T>(env: Env, query: string, variables: Record<string, unknown>): Promise<T> {
   if (!env.GITHUB_TOKEN) throw new ContentError(502, 'GitHub 토큰(GITHUB_TOKEN)이 설정되지 않았습니다.');

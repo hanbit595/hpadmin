@@ -15,7 +15,7 @@ import { freeRoundTrip } from '../editor/freeSchema';
 import { layoutMarks, mergeHtml } from '../editor/preserve';
 import RichEditor, { type BodyMode } from '../editor/RichEditor';
 import { pathOf, type Lang } from '../nav';
-import { linkClick, setLeaveGuard } from '../router';
+import { linkClick, navigate, setLeaveGuard } from '../router';
 import { addImages, uploadUsed } from '../upload';
 import { CSS } from './Preview';
 
@@ -25,19 +25,211 @@ interface Row {
   path: string;
   mode: 'visual' | 'html';
   group: string;
+  visible: boolean | null;
+  created: boolean;
+  sha: string;
   broken?: boolean;
+}
+
+interface MenuGroup {
+  label: string;
+  items: string[];
+}
+
+interface LangForm {
+  group: number;
+  after: number;
+  label: string;
+  hero_title: string;
+  hero_desc: string;
+}
+
+const LANG_NAME: Record<Lang, string> = { ko: '국문', en: '영문' };
+const SLUG_RE = /^[a-z0-9_]{1,40}$/;
+
+/** 새 페이지 만들기(관리자): 언어·메뉴 위치·이름·slug·상단 제목·소개·이미지. 처음엔 숨김(visible: false) */
+function NewPage({ lang, onDone, onCancel, onExpired }: { lang: Lang; onDone: (slug: string, lang: Lang) => void; onCancel: () => void; onExpired: () => void }) {
+  const [menus, setMenus] = useState<Partial<Record<Lang, MenuGroup[]>>>({});
+  const [names, setNames] = useState<Set<string>>(new Set());
+  const [langs, setLangs] = useState<Lang[]>([lang]);
+  const [slug, setSlug] = useState('');
+  const [image, setImage] = useState('');
+  const blank: LangForm = { group: 0, after: -1, label: '', hero_title: '', hero_desc: '' };
+  const [forms, setForms] = useState<Record<Lang, LangForm>>({ ko: { ...blank }, en: { ...blank } });
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    for (const l of ['ko', 'en'] as Lang[])
+      void request<{ items: Row[]; menu: MenuGroup[] }>('GET', `/api/free/${l}`).then((r) => {
+        if (r.status === 401) return onExpired();
+        if (!r.ok || !r.data) return setMsg(r.error ?? '메뉴를 읽지 못했습니다.');
+        const d = r.data;
+        setMenus((m) => ({ ...m, [l]: d.menu }));
+        setNames((s) => new Set([...s, ...d.items.map((i) => i.name)]));
+        // 기본 위치: 첫 대메뉴의 맨 뒤
+        setForms((f) => ({ ...f, [l]: { ...f[l], after: (d.menu[0]?.items.length ?? 0) - 1 } }));
+      });
+  }, [onExpired]);
+
+  const slugError = !slug ? '' : !SLUG_RE.test(slug) ? '영문 소문자·숫자·_ 만 1~40자' : names.has(slug) ? '이미 있는 이름입니다' : '';
+  const set = (l: Lang, k: keyof LangForm, v: string | number) => setForms((f) => ({ ...f, [l]: { ...f[l], [k]: v } }));
+
+  async function onImage(files: FileList | null) {
+    if (!files?.length) return;
+    const { paths, errors } = await addImages([files[0]]);
+    if (errors.length) setMsg(errors.join(' '));
+    if (paths[0]) setImage(paths[0]);
+  }
+
+  async function submit() {
+    setMsg('');
+    if (!SLUG_RE.test(slug) || slugError) return setMsg('주소 이름(slug)을 확인해 주세요.');
+    for (const l of langs) {
+      const f = forms[l];
+      if (!f.label.trim() || !f.hero_title.trim() || !f.hero_desc.trim()) return setMsg(`${LANG_NAME[l]}: 메뉴 이름·상단 제목·상단 소개를 모두 써 주세요.`);
+    }
+    setBusy(true);
+    if (image) {
+      const up = await uploadUsed(image);
+      if (up) {
+        setBusy(false);
+        return setMsg(up);
+      }
+    }
+    const r = await request<{ slug: string }>('POST', '/api/free/new', { slug, hero_image: image || undefined, pages: langs.map((l) => ({ lang: l, ...forms[l] })) });
+    setBusy(false);
+    if (r.status === 401) return onExpired();
+    if (!r.ok) return setMsg(r.error ?? '만들지 못했습니다.');
+    onDone(slug, langs.includes(lang) ? lang : langs[0]);
+  }
+
+  return (
+    <Card title="새 페이지 만들기">
+      <p className="muted">만든 페이지는 처음에 숨김입니다. 본문을 채운 뒤 목록에서 "공개"로 바꾸면 홈페이지 메뉴에 나타납니다.</p>
+      <div className="field">
+        <span>언어</span>
+        <select value={langs.join(',')} onChange={(e) => setLangs(e.target.value.split(',') as Lang[])}>
+          <option value="ko">국문</option>
+          <option value="en">영문</option>
+          <option value="ko,en">국문·영문 둘 다</option>
+        </select>
+      </div>
+      <label className="field">
+        <span>주소 이름(slug) — 홈페이지 주소 /page/{slug || '이름'}.html</span>
+        <input value={slug} onChange={(e) => setSlug(e.target.value.trim())} placeholder="예: new_business" maxLength={40} />
+        {slugError && <small className="msg-error">{slugError}</small>}
+      </label>
+      {langs.map((l) => {
+        const f = forms[l];
+        const menu = menus[l];
+        if (!menu) return <div key={l} className="loading">{LANG_NAME[l]} 메뉴 불러오는 중…</div>;
+        const group = menu[f.group];
+        return (
+          <fieldset key={l} className="card">
+            <legend>{LANG_NAME[l]}</legend>
+            <label className="field">
+              <span>대메뉴</span>
+              <select value={f.group} onChange={(e) => (set(l, 'group', Number(e.target.value)), set(l, 'after', (menu[Number(e.target.value)]?.items.length ?? 0) - 1))}>
+                {menu.map((m, i) => (
+                  <option key={i} value={i}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>메뉴 위치</span>
+              <select value={f.after} onChange={(e) => set(l, 'after', Number(e.target.value))}>
+                <option value={-1}>맨 앞</option>
+                {(group?.items ?? []).map((it, i) => (
+                  <option key={i} value={i}>
+                    "{it}" 뒤
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>메뉴 이름</span>
+              <input value={f.label} onChange={(e) => set(l, 'label', e.target.value)} maxLength={60} />
+            </label>
+            <label className="field">
+              <span>상단 제목</span>
+              <input value={f.hero_title} onChange={(e) => set(l, 'hero_title', e.target.value)} maxLength={200} />
+            </label>
+            <label className="field">
+              <span>상단 소개</span>
+              <textarea value={f.hero_desc} onChange={(e) => set(l, 'hero_desc', e.target.value)} maxLength={500} rows={2} />
+            </label>
+          </fieldset>
+        );
+      })}
+      <div className="field">
+        <span>상단 이미지(선택{langs.length > 1 ? ', 국문·영문 공통' : ''})</span>
+        <input type="file" accept="image/*" onChange={(e) => void onImage(e.target.files)} />
+        {image && (
+          <small>
+            {image}{' '}
+            <button type="button" className="btn-outline" onClick={() => setImage('')}>
+              빼기
+            </button>
+          </small>
+        )}
+      </div>
+      {msg && <p className="msg-error">{msg}</p>}
+      <div className="modal-btns">
+        <button type="button" className="btn-outline" onClick={onCancel} disabled={busy}>
+          취소
+        </button>
+        <button type="button" className="btn-primary" onClick={() => void submit()} disabled={busy || !slug || !!slugError}>
+          {busy ? '만드는 중…' : '만들기(숨김 상태)'}
+        </button>
+      </div>
+    </Card>
+  );
 }
 
 export function FreeList({ lang, onExpired }: { lang: Lang; onExpired: () => void }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [note, setNote] = useState<Msg>(null);
+  const [busy, setBusy] = useState('');
+  const [del, setDel] = useState<{ row: Row; step: 1 | 2 } | null>(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     void request<{ items: Row[] }>('GET', `/api/free/${lang}`).then((r) => {
       if (r.status === 401) return onExpired();
       if (!r.ok || !r.data) return setError(r.error ?? '목록을 읽지 못했습니다.');
       setRows(r.data.items);
     });
-  }, [lang, onExpired]);
+  }, [lang, onExpired, tick]);
+
+  async function toggle(r: Row) {
+    const next = !r.visible;
+    const ask =
+      !next && !r.created
+        ? '숨기면 메뉴와 페이지가 모두 사라지고, 주소로 들어와도 열리지 않습니다. 계속할까요?'
+        : `"${r.title}" 을(를) 홈페이지 메뉴에서 ${next ? '공개' : '숨김'}으로 바꿀까요?`;
+    if (!window.confirm(ask)) return;
+    setBusy(r.name);
+    const res = await request('PUT', `/api/free/${lang}/${r.name}/visible`, { visible: next });
+    setBusy('');
+    if (res.status === 401) return onExpired();
+    setNote(res.ok ? { kind: 'ok', text: `"${r.title}" ${next ? '공개' : '숨김'}으로 저장했습니다. 홈페이지 반영까지 몇 분 걸립니다.` } : { kind: 'error', text: res.error ?? '바꾸지 못했습니다.' });
+    setTick((n) => n + 1);
+  }
+
+  async function remove(r: Row) {
+    setDel(null);
+    setBusy(r.name);
+    const res = await request('DELETE', `/api/free/${lang}/${r.name}`, { sha: r.sha });
+    setBusy('');
+    if (res.status === 401) return onExpired();
+    setNote(res.ok ? { kind: 'ok', text: `"${r.title}" 페이지와 메뉴 항목을 삭제했습니다.` } : { kind: 'error', text: res.error ?? '삭제하지 못했습니다.' });
+    setTick((n) => n + 1);
+  }
+
   if (error) return <p className="msg-error">{error}</p>;
   if (!rows) return <div className="loading">불러오는 중…</div>;
   // 묶음 = 홈페이지 메뉴의 대메뉴(메뉴에 없으면 기본 묶음), 메뉴 순서대로
@@ -47,7 +239,51 @@ export function FreeList({ lang, onExpired }: { lang: Lang; onExpired: () => voi
       <div className="ed-bar">
         <span className="crumb-inline">사업 페이지</span>
         <span className="ed-title">사업 페이지 {lang === 'en' ? '(영문)' : '(국문)'}</span>
+        <span className="ed-gap" />
+        {!creating && (
+          <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+            새 페이지 만들기
+          </button>
+        )}
       </div>
+      {note && <div className={`notice ${note.kind === 'ok' ? 'notice-ok' : 'notice-error'}`}>{note.text}</div>}
+      {creating && (
+        <NewPage
+          lang={lang}
+          onExpired={onExpired}
+          onCancel={() => setCreating(false)}
+          onDone={(slug, l) => {
+            setCreating(false);
+            navigate(pathOf(l, `free/${slug}`));
+          }}
+        />
+      )}
+      {del && (
+        <div className="modal-back" role="presentation">
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="free-del-title">
+            <h2 id="free-del-title">{del.step === 1 ? '이 페이지를 삭제할까요?' : '정말 삭제할까요?'}</h2>
+            <p>
+              {del.step === 1 ? (
+                <>
+                  "{del.row.title}" ({del.row.path})
+                  <br />
+                  페이지 파일과 홈페이지 메뉴 항목이 함께 삭제됩니다.
+                </>
+              ) : (
+                <>삭제하면 홈페이지에서 사라집니다. 되돌리려면 관리자에게 복구를 요청해야 합니다.</>
+              )}
+            </p>
+            <div className="modal-btns">
+              <button type="button" className="btn-outline" onClick={() => setDel(null)} autoFocus>
+                취소
+              </button>
+              <button type="button" className="btn-danger" onClick={() => (del.step === 1 ? setDel({ ...del, step: 2 }) : void remove(del.row))}>
+                {del.step === 1 ? '삭제' : '삭제합니다'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="doc-note">
         홈페이지의 사업분야·제품·탄소중립·정부지원·ESG 페이지 본문입니다(관리자 전용). 주소는 바꿀 수 없습니다.
       </div>
@@ -70,6 +306,19 @@ export function FreeList({ lang, onExpired }: { lang: Lang; onExpired: () => voi
                     <small className="muted">{r.path}</small>
                     <span className="ed-gap" />
                     <small className={`chip${r.mode === 'visual' ? ' on' : ''}`}>{r.mode === 'visual' ? '기본: 편집기' : '기본: 코드'}</small>
+                    {r.created && <small className="chip">새 페이지</small>}
+                    {r.visible === null ? (
+                      <small className="muted">메뉴 항목 없음</small>
+                    ) : (
+                      <button type="button" className={`chip${r.visible ? ' on' : ''}`} disabled={!!busy} onClick={() => void toggle(r)} title="눌러서 공개/숨김 바꾸기">
+                        {busy === r.name ? '저장 중…' : r.visible ? '공개' : '숨김'}
+                      </button>
+                    )}
+                    {r.created && (
+                      <button type="button" className="btn-danger-outline" disabled={!!busy} onClick={() => setDel({ row: r, step: 1 })}>
+                        삭제
+                      </button>
+                    )}
                     {r.broken && <small className="msg-error">파일 형식 오류</small>}
                   </li>
                 );
@@ -89,6 +338,12 @@ function freePreview(lang: Lang, body: string, ctx: AssetCtx): string {
   return `<!doctype html><html lang="${lang}" class="sok"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 ${css}<style>html,body{overflow-x:hidden}a{pointer-events:none}</style></head>
 <body class="pc sub lang_${lang === 'en' ? 'en_US' : 'ko_KR'}"><div id="wrap"><div id="container">${displayHtml(body, ctx)}</div></div></body></html>`;
+}
+
+interface Hero {
+  title: string;
+  desc: string;
+  image: string;
 }
 
 interface Version {
@@ -112,6 +367,9 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
   const baseRef = useRef('');
   const [rtOk, setRtOk] = useState(true); // 저장된 본문을 편집기가 글자 그대로 담는지
   const [history, setHistory] = useState<{ items?: Version[]; error?: string; pick?: Version; body?: string; busy?: boolean } | null>(null);
+  // 새로 만든 페이지(created)만: 상단 제목·소개·이미지(머리말 hero_*)
+  const [hero, setHero] = useState<Hero | null>(null);
+  const [heroInit, setHeroInit] = useState<Hero | null>(null);
 
   useEffect(() => {
     void request<{ sha: string; fm: Record<string, unknown>; body: string; branch: string; resolved: Record<string, string>; frameHead: boolean }>(
@@ -123,6 +381,11 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
       const d = r.data;
       assetRef.current = { branch: d.branch, resolved: d.resolved };
       setMode(String(d.fm.editor_mode) === 'visual' ? 'editor' : 'html');
+      if (d.fm.created === true) {
+        const h = { title: String(d.fm.hero_title ?? ''), desc: String(d.fm.hero_desc ?? ''), image: String(d.fm.hero_image ?? '') };
+        setHero(h);
+        setHeroInit(h);
+      }
       baseRef.current = d.body;
       setRtOk(freeRoundTrip(d.body));
       setLoaded(d);
@@ -131,7 +394,8 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
     });
   }, [lang, name, onExpired]);
 
-  const dirty = !!loaded && body !== initial;
+  const heroDirty = JSON.stringify(hero) !== JSON.stringify(heroInit);
+  const dirty = !!loaded && (body !== initial || heroDirty);
   const dirtyRef = useRef(dirty);
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -196,9 +460,10 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
       const lost = layoutMarks(initial) - layoutMarks(body);
       if (lost > 0 && !window.confirm(`배치 코드 ${lost}개가 사라집니다(class·주석·슬라이드 표시).\n홈페이지 배치가 깨질 수 있습니다. 그래도 저장할까요?`)) return;
     }
+    if (hero && (!hero.title.trim() || !hero.desc.trim())) return setMsg({ kind: 'error', text: '상단 제목·소개를 비울 수 없습니다.' });
     setSaving(true);
     setMsg(null);
-    const upErr = await uploadUsed(body);
+    const upErr = await uploadUsed(`${body}\n${hero?.image ?? ''}`);
     if (upErr) {
       setSaving(false);
       return setMsg({ kind: 'error', text: `${upErr} 저장하지 않았습니다. 다시 저장해 주세요.` });
@@ -207,11 +472,17 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
       sha: loaded!.sha,
       body,
       mode: mode === 'editor' ? 'visual' : 'html',
+      ...(hero && heroDirty ? { hero: { hero_title: hero.title.trim(), hero_desc: hero.desc.trim(), hero_image: hero.image } } : {}),
     });
     setSaving(false);
     if (r.status === 401) return onExpired();
     if (!r.ok || !r.data) return setMsg({ kind: 'error', text: r.error ?? '저장하지 못했습니다.' });
     const d = r.data;
+    if (hero) {
+      const h = { title: hero.title.trim(), desc: hero.desc.trim(), image: hero.image };
+      setHero(h);
+      setHeroInit(h);
+    }
     applySaved(d, body);
     const removed = d.removed?.length ? ` 안전하지 않은 코드(${d.removed.join(', ')})는 빼고 저장했습니다.` : '';
     const branch = d.branch ?? loaded!.branch;
@@ -303,6 +574,37 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
         </div>
       }
     >
+      {hero && (
+        <Card title="상단 제목·소개·이미지">
+          <label className="field">
+            <span>상단 제목</span>
+            <input value={hero.title} maxLength={200} onChange={(e) => setHero({ ...hero, title: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>상단 소개</span>
+            <textarea value={hero.desc} maxLength={500} rows={2} onChange={(e) => setHero({ ...hero, desc: e.target.value })} />
+          </label>
+          <div className="field">
+            <span>상단 이미지(선택)</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void onImages([f]).then((p) => p[0] && setHero((h) => (h ? { ...h, image: p[0] } : h)));
+              }}
+            />
+            {hero.image && (
+              <small>
+                {hero.image}{' '}
+                <button type="button" className="btn-outline" onClick={() => setHero({ ...hero, image: '' })}>
+                  빼기
+                </button>
+              </small>
+            )}
+          </div>
+        </Card>
+      )}
       <Card
         title={`본문 · 주소 ${sitePath}`}
         actions={

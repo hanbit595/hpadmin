@@ -265,6 +265,13 @@
   저장 전 정리: script·on* 속성·javascript: 주소 제거, iframe 은 youtube.com·youtube-nocookie.com 만, 홈페이지 절대주소 → / 주소. HTML 주석 보존,
   <!--hb-script-N--> 이 빠지면 400. 무변경이면 커밋 안 함. audit free_save. 탄소중립 4개 상단 제목·소개는 틀에 있어 대상 아님.
   옛 "ESG 경영" 데이터 화면(esg.yml)은 메뉴에서 뺐다(파일·API 는 그대로).
+- 새 사업 페이지(2026-11-19, 관리자 전용): POST /api/free/new {slug, hero_image?, pages:[{lang, group, after, label, hero_title, hero_desc}]}
+  → cms/(en/)free/<slug>.md(title·path·editor_mode visual·created: true·hero_*) + menu.yml 대메뉴 items 에 {label, link, new_window: false,
+  visible: false, class: 다음 sub_menu 번호} 를 Git Data API 로 한 커밋. slug = [a-z0-9_]{1,40}, 기존 사업 페이지·고정 페이지·저장소/static 폴더·
+  빌드 폴더 이름(board·page·en·uploads 등)과 겹치면 400. 브랜치가 그 사이 움직였으면 409.
+  PUT /api/free/{lang}/{name}/visible {visible} = menu.yml 에서 그 주소 소메뉴의 visible 만 바꿈(21개 포함). 기존 페이지 숨김은 "숨기면 메뉴와 페이지가 모두
+  사라지고…" 확인창. DELETE /api/free/{lang}/{name} {sha} = created: true 만(기존 21개 403), 2단계 확인, 파일·메뉴 항목 한 커밋.
+  편집 화면: created 페이지만 상단 제목·소개·이미지(hero_*)를 본문과 함께 저장(PUT 의 hero). audit free_create·free_visible·free_delete.
 - 문의함 /api/inquiries: 목록·상세(열면 신규→확인)·상태·메모·CSV(export)·1년 지난 완료 삭제(purge, 관리자). audit inquiry_update·inquiry_export·inquiry_purge.
 
 ## 7. 대표 계정
