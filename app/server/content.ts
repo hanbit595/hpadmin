@@ -67,9 +67,9 @@ export interface FileData {
   text: string;
 }
 
-/** 파일 1건(문자). 없으면 null */
-export async function getFile(env: Env, path: string): Promise<FileData | null> {
-  const branch = contentBranch(env);
+/** 파일 1건(문자). 없으면 null. ref 를 주면 그 커밋의 파일(이전 버전 보기) */
+export async function getFile(env: Env, path: string, ref?: string): Promise<FileData | null> {
+  const branch = ref ?? contentBranch(env);
   const res = await call(env, 'GET', `${contentsPath(path)}?ref=${enc(branch)}`);
   if (res.status === 404) return null;
   if (!res.ok) throw writeError(res);
@@ -85,6 +85,26 @@ export async function getFile(env: Env, path: string): Promise<FileData | null> 
     text = new TextDecoder().decode(fromBase64(b.content));
   }
   return { path, sha: j.sha, text };
+}
+
+export interface CommitInfo {
+  sha: string;
+  date: string;
+  who: string;
+  message: string;
+}
+
+/** 파일의 저장 기록(저장 대상 브랜치, 최근 순). 저장한 사람 = 관리자 커밋 메시지 끝 "(표시 이름)", 없으면 커밋 작성자 */
+export async function listCommits(env: Env, path: string, count: number): Promise<CommitInfo[]> {
+  const branch = contentBranch(env);
+  const res = await call(env, 'GET', `/repos/${REPO}/commits?path=${enc(path)}&sha=${enc(branch)}&per_page=${count}`);
+  if (!res.ok) throw writeError(res);
+  const list = (await res.json()) as { sha: string; commit: { message: string; author?: { name?: string; date?: string }; committer?: { date?: string } } }[];
+  return list.map((c) => {
+    const first = c.commit.message.split('\n')[0];
+    const who = first.startsWith('[관리자]') ? /\(([^()]+)\)\s*$/.exec(first)?.[1] : undefined;
+    return { sha: c.sha, date: c.commit.author?.date ?? c.commit.committer?.date ?? '', who: who ?? c.commit.author?.name ?? '', message: first };
+  });
 }
 
 /** 파일이 있으면 sha, 없으면 null */

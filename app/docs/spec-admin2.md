@@ -49,6 +49,9 @@
 | 3-2f | 전체 점검(보안·권한·모바일·실패 복구) 후 주소 전환(admin.hanbitinnotech.com → Cloudflare Pages), Sveltia 는 예비로 보관 | 대표 확인 후 전환 |
 
 권한(3-2e 부터 적용): admin = 모든 기능 + 계정 관리, editor = 콘텐츠 편집만.
+권한 정리(2026-11-18, 대표 지시): editor = 게시판 6종(국·영 회사소식·시공사례·E-Catalog) + 대시보드 + 내 계정만. 그 밖의 화면(사업 페이지·회사 페이지·
+사이트 설정·FAQ·문의함·문의 설정·직원 계정·수정 기록)은 메뉴에서 숨기고, API 는 _middleware.ts 의 편집자 허용 목록
+(/api/auth·/api/posts·/api/uploads·/api/health·/api/site/summary·/api/deploy/status) 밖이면 읽기·쓰기 모두 403. 새로 만드는 화면·API 는 기본이 관리자 전용.
 
 ## 5. D1 테이블 (시각은 모두 1970-01-01 UTC 기준 밀리초 정수)
 ### users
@@ -235,13 +238,13 @@
   (추가·삭제·순서 변경 후 되돌리면 원문과 같아짐). 주석·모르는 칸은 그대로. 값이 모두 같으면 커밋하지 않는다.
 - 커밋 메시지 "[관리자] {페이지} 저장 ({표시 이름})"(예: 인증 및 수상(국문)), sha 다르면 409. audit_log page_save·settings_save.
 - 저장 전 위 빌드 실패 조건을 서버에서 검사(이미지·내부 링크 존재는 저장소 static/·uploads/·D1 업로드 기록·생성 페이지 목록으로).
-- API: GET/PUT /api/pages/{lang}/{cert|history|hanbit|esg|location}(편집자 가능), GET/PUT /api/settings/{lang}/{menu|site|popups}(관리자만),
+- API: GET/PUT /api/pages/{lang}/{cert|history|hanbit|esg|location}(2026-11-18 부터 관리자만), GET/PUT /api/settings/{lang}/{menu|site|popups}(관리자만),
   GET /api/media?q=&page=(사진 고르기: uploads/·static/ 이미지, thumb- 축소본 제외), GET /api/links?lang=(메뉴 링크용 내부 페이지 목록).
 
 ## 6-4. 3-2e·3-2f 추가 (2026-11-17)
 - 3-2e: 저장 후 반영 알림(Actions 30초 확인), 수정 기록 /api/audit, 직원 계정 /api/users(임시 비밀번호·users.must_change, 마이그레이션 0003), 내 계정.
 - 3-2f 운영 전환: CONTENT_BRANCH=main, 허용 Origin 에 https://admin.hanbitinnotech.com. 옛 Sveltia(hpadmin main)는 비상용으로 보관만.
-- FAQ: cms/faq.yml·cms/en/faq.yml items[{category, question, answer(HTML), order, visible}], 없으면 빈 목록으로 새로 만듦(편집자 가능).
+- FAQ: cms/faq.yml·cms/en/faq.yml items[{category, question, answer(HTML), order, visible}], 없으면 빈 목록으로 새로 만듦(2026-11-18 부터 관리자만).
   홈페이지 빌드는 아직 이 파일을 읽지 않는다(홈페이지 쪽 작업).
 - 견적문의: POST /api/inquiry(공개, Origin https://hanbitinnotech.com·www 만, CORS), D1 inquiries(마이그레이션 0004)에만 저장.
   칸: lang(ko|en), customer_type(personal|company|public 또는 개인|기업|공공), place(house|building|factory|parking|land|etc 또는 한국어),
@@ -252,7 +255,13 @@
 - 공개 스위치(홈페이지 쪽과 약속한 키): cms/faq.yml·cms/en/faq.yml 맨 위 public(FAQ 화면, 질문별은 visible),
   cms/settings/site.yml·cms/en/settings/site.yml 의 inquiry_public(회사정보 화면, 관리자만, 켤 때 확인창). 칸이 없으면 맨 위(머리 주석 다음)에 한 줄로 넣는다.
 - 사업 페이지(자유 페이지, 2026-11-18): cms/free/<이름>.md·cms/en/free/<이름>.md(국·영 각 21개), 머리말 title·path(수정 불가)·editor_mode(html|visual) + 본문 HTML.
-  /api/free/{lang}(목록)·/api/free/{lang}/{name}(GET·PUT {sha, body}, 본문만). visual 7개는 편집기(편집자 가능), 나머지 html 은 관리자만(서버 403).
+  /api/free/{lang}(목록)·/api/free/{lang}/{name}(GET·PUT {sha, body, mode, restore?}). 관리자 전용(2026-11-18).
+  편집 방식(2026-11-18): 21개 모두 편집기·코드 어느 쪽으로든 열고 바꿀 수 있다. editor_mode = 다음에 열 기본 방식, 저장할 때 그 저장 방식으로 줄 값만 바꿈.
+  보존 편집기(src/editor/freeSchema.ts): 모든 태그·속성(class·id·style·data-*)·div 구조·표·주석·iframe 을 범용 노드로 담는다.
+  저장 본문은 원본과 조각 비교로 바뀐 곳만 반영(src/editor/preserve.ts) → 열었다 저장하면 원본과 같고, 글자 1개 수정은 그 줄만 바뀐다(42개 확인).
+  편집기 저장 때 class·주석 개수가 줄면 "배치 코드 N개가 사라집니다" 확인창. 왕복이 원본과 같지 않은 본문만 "깨질 수 있음" 안내.
+  되돌리기: GET /api/free/{lang}/{name}/history(저장 기록 20개, 저장한 사람 = 커밋 메시지 끝 표시 이름), GET …?ref=커밋(그 버전 본문),
+  PUT 에 restore=커밋 → 그 본문으로 다시 저장, audit free_restore. 파일 끝 줄바꿈은 원본대로 둔다.
   저장 전 정리: script·on* 속성·javascript: 주소 제거, iframe 은 youtube.com·youtube-nocookie.com 만, 홈페이지 절대주소 → / 주소. HTML 주석 보존,
   <!--hb-script-N--> 이 빠지면 400. 무변경이면 커밋 안 함. audit free_save. 탄소중립 4개 상단 제목·소개는 틀에 있어 대상 아님.
   옛 "ESG 경영" 데이터 화면(esg.yml)은 메뉴에서 뺐다(파일·API 는 그대로).

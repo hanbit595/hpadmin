@@ -53,6 +53,12 @@ export const MENU: MenuGroup[] = [
   { title: '', adminOnly: true, items: [{ key: 'users', ko: '직원 계정' }] },
 ];
 
+/** 편집자(직원)가 쓸 수 있는 화면: 대시보드·게시판 3종(국·영)·내 계정. 그 밖(앞으로 만들 화면 포함)은 관리자 전용 */
+const EDITOR_KEYS = new Set(['', 'notice', 'media', 'library', 'account']);
+export function editorCan(key: string): boolean {
+  return EDITOR_KEYS.has(key.split('/')[0]);
+}
+
 export function label(item: MenuItem, lang: Lang): string {
   return lang === 'en' && item.en ? `${item.ko} (${item.en})` : item.ko;
 }

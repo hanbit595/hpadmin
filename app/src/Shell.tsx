@@ -1,7 +1,7 @@
 // 관리자 틀: 상단바 + 왼쪽 메뉴(좁은 화면에서는 ☰ 로 여는 서랍) + 본문
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { api, request, type Summary, type User } from './api';
-import { MENU, SITE_URL, findItem, label, parsePath, pathOf, saveLang, savedLang, type Lang } from './nav';
+import { MENU, SITE_URL, editorCan, findItem, label, parsePath, pathOf, saveLang, savedLang, type Lang } from './nav';
 import { NAME_RE, isBoard } from '../shared/boards';
 import BoardList from './pages/BoardList';
 // 글쓰기 화면(편집기 포함)은 열 때 따로 불러온다
@@ -118,8 +118,9 @@ export default function Shell({
   // 문의함 신규 건수(메뉴 배지·대시보드). 화면을 옮길 때마다 다시 센다
   const [newInq, setNewInq] = useState(0);
   useEffect(() => {
+    if (!isAdmin) return; // 문의함은 관리자 전용
     request<{ counts: Record<string, number> }>('GET', '/api/inquiries?status=new&page=1').then((r) => r.ok && r.data && setNewInq(r.data.counts.new ?? 0));
-  }, [pathname]);
+  }, [pathname, isAdmin]);
 
   useEffect(() => {
     const name = key === '' ? '대시보드' : found ? found.item.ko : '없는 화면';
@@ -138,13 +139,15 @@ export default function Shell({
         <Dashboard user={user} lang={lang} summary={summary} onExpired={onExpired} />
       </>
     );
+  else if (!isAdmin && !editorCan(key))
+    page = <Placeholder title={found ? label(found.item, lang) : '관리자 화면'} message="관리자만 사용할 수 있는 화면입니다." lang={lang} denied />;
   else if (key === 'free')
     page = (
       <Suspense fallback={<div className="loading">불러오는 중…</div>}>
         {sub ? (
-          <FreeEditor key={`${lang}/${sub}`} lang={lang} name={sub} isAdmin={isAdmin} onExpired={onExpired} />
+          <FreeEditor key={`${lang}/${sub}`} lang={lang} name={sub} onExpired={onExpired} />
         ) : (
-          <FreeList key={lang} lang={lang} isAdmin={isAdmin} onExpired={onExpired} />
+          <FreeList key={lang} lang={lang} onExpired={onExpired} />
         )}
       </Suspense>
     );
@@ -225,7 +228,9 @@ export default function Shell({
               홈페이지 보기 ↗
             </a>
           </div>
-          {MENU.filter((g) => !g.adminOnly || isAdmin).map((g, gi) => (
+          {MENU.map((g) => ({ ...g, items: g.items.filter((i) => isAdmin || editorCan(i.key)) }))
+            .filter((g) => g.items.length && (!g.adminOnly || isAdmin))
+            .map((g, gi) => (
             <div className="nav-group" key={gi}>
               {g.title && <div className="nav-title">{g.title}</div>}
               {g.items.map((item) => {

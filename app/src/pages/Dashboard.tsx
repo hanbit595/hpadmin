@@ -1,7 +1,7 @@
 // 대시보드 (명세 3-2b)
 import { useCallback, useEffect, useState } from 'react';
 import { api, kst, type DeployStatus, type User } from '../api';
-import { pathOf, type CountKey, type Lang } from '../nav';
+import { editorCan, pathOf, type CountKey, type Lang } from '../nav';
 import { linkClick } from '../router';
 import type { SummaryState } from '../Shell';
 
@@ -44,6 +44,10 @@ export default function Dashboard({
     loadDeploy();
   }, [loadDeploy]);
 
+  // 편집자는 게시판만(인증 및 수상 등 회사 페이지는 관리자 전용)
+  const isAdmin = user.role === 'admin';
+  const quick = QUICK.filter((q) => isAdmin || editorCan(q.to));
+  const countRows = COUNT_ROWS.filter((r) => isAdmin || editorCan(r.to));
   const counts = summary.data?.counts;
   const d = deploy.data?.deploy;
   const badge =
@@ -57,7 +61,7 @@ export default function Dashboard({
       </div>
 
       <div className="quick">
-        {QUICK.map((q) => {
+        {quick.map((q) => {
           const to = pathOf(lang, q.to);
           return (
             <a key={q.to} className="btn-quick" href={to} onClick={linkClick(to)}>
@@ -82,7 +86,7 @@ export default function Dashboard({
                 </tr>
               </thead>
               <tbody>
-                {COUNT_ROWS.map((row) => (
+                {countRows.map((row) => (
                   <tr key={row.key}>
                     <th scope="row">{row.name}</th>
                     {(['ko', 'en'] as const).map((l) => {

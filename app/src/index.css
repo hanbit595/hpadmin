@@ -1287,6 +1287,105 @@ input {
 .rte-content a {
   color: var(--navy);
 }
+/* 사업 페이지 보존 편집기: 홈페이지 CSS 없이 구조만 보이게. 슬라이드(owl-carousel) 항목은 세로로 펼침 */
+.rte-free {
+  max-height: 75vh;
+  overflow: auto;
+}
+.rte-free div,
+.rte-free section,
+.rte-free article,
+.rte-free figure,
+.rte-free dl {
+  display: block;
+  margin: 0;
+}
+.rte-free [data-hbcls~='owl-carousel'],
+.rte-free [data-hbcls*='slider'],
+.rte-free [data-hbcls*='Slider'] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px dashed var(--line, #cfd6e4);
+  border-radius: 8px;
+}
+.rte-free [data-hbcls~='owl-carousel']::before,
+.rte-free [data-hbcls*='Slider']::before {
+  content: '슬라이드 (홈페이지에서는 옆으로 넘어감)';
+  font-size: 12px;
+  color: var(--muted, #6b7280);
+}
+.rte-free img {
+  max-width: min(100%, 480px);
+  height: auto;
+}
+.rte-free dt {
+  font-weight: 700;
+}
+.rte-free dd {
+  margin: 0 0 6px 16px;
+}
+.rte-chip {
+  display: inline-block;
+  margin: 2px 4px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  background: #eef1f6;
+  color: #4b5563;
+  user-select: none;
+}
+.rte-chip.slide {
+  background: #fff4d6;
+  color: #8a5a00;
+}
+.rte-chip.icon {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  vertical-align: middle;
+}
+.rte-chip.ProseMirror-selectednode {
+  outline: 2px solid var(--navy);
+}
+.modal.modal-wide {
+  max-width: 760px;
+  max-height: 90vh;
+  overflow: auto;
+}
+.hist-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+.hist-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.hist-list li + li {
+  border-top: 1px solid #f0f1f4;
+}
+.hist-list li.on .hist-row,
+.hist-row:hover {
+  background: var(--navy-soft);
+}
+.hist-preview {
+  margin-bottom: 12px;
+}
 .rte-html {
   display: block;
   width: 100%;

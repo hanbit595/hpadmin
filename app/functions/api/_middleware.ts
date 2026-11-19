@@ -2,8 +2,11 @@
 import { SECURITY_HEADERS, fail, type Env } from '../../server/http';
 import { getSession } from '../../server/session';
 
-/** 관리자(admin)만 쓸 수 있는 API 경로. 편집자(editor)는 403. */
-const ADMIN_ONLY = ['/api/settings', '/api/users'];
+/**
+ * 편집자(editor)가 쓸 수 있는 API(게시판 6종 + 로그인·내 계정 + 대시보드 읽기). 그 밖의 경로는 읽기·쓰기 모두 관리자 전용(편집자 403).
+ * 새로 만드는 API 는 여기에 넣지 않으면 자동으로 관리자 전용이 된다.
+ */
+const EDITOR_ALLOWED = ['/api/auth', '/api/posts', '/api/uploads', '/api/health', '/api/site/summary', '/api/deploy/status'];
 /** 관리자 화면 주소(자기 주소 외에 허용, 3-2f 운영 전환) */
 const ALLOWED_ORIGINS = ['https://admin.hanbitinnotech.com', 'https://hanbit-admin.pages.dev'];
 
@@ -28,10 +31,8 @@ export const onRequest: PagesFunction<Env> = async (ctx) => {
       const user = await getSession(env, request);
       // 임시 비밀번호 계정: 비밀번호를 바꾸기 전에는 다른 기능을 쓰지 못한다(3-2e)
       if (user?.mustChange) return withHeaders(fail(403, '임시 비밀번호입니다. 먼저 비밀번호를 변경해 주세요.', { mustChange: true }));
-      if (ADMIN_ONLY.some((p) => path === p || path.startsWith(`${p}/`))) {
-        if (!user) return withHeaders(fail(401, '로그인이 필요합니다.'));
-        if (user.role !== 'admin') return withHeaders(fail(403, '관리자만 사용할 수 있는 기능입니다.'));
-      }
+      if (user && user.role !== 'admin' && !EDITOR_ALLOWED.some((p) => path === p || path.startsWith(`${p}/`)))
+        return withHeaders(fail(403, '관리자만 사용할 수 있는 기능입니다.'));
     }
     res = await ctx.next();
   } catch (e) {
