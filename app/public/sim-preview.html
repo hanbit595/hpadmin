@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<title>3D 미리보기</title>
+</head>
+<body style="margin:0;font:14px sans-serif;color:#657a89;display:grid;place-items:center;height:100vh">
+<p>3D 미리보기를 준비하는 중…</p>
+<script>
+// 시뮬레이션 3D 파일 미리보기 틀. 관리자 화면이 sandbox(allow-scripts, 다른 출처) iframe 으로 열고 변환본 HTML 을 postMessage 로 보낸다.
+// 이 주소만 인라인 스크립트를 허용하고 외부 연결은 막는다(public/_headers).
+addEventListener('message', function (e) {
+  if (e.source !== parent || !e.data || typeof e.data.simHtml !== 'string') return;
+  document.open();
+  document.write(e.data.simHtml);
+  document.close();
+});
+parent.postMessage({ simPreviewReady: true }, '*');
+</script>
+</body>
+</html>

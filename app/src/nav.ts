@@ -26,6 +26,8 @@ export const MENU: MenuGroup[] = [
       { key: 'library', ko: 'E-Catalog', count: 'library', stage: '3-2c' },
     ],
   },
+  // 홈페이지 홍보센터 > 시뮬레이션(사례·3D 파일·공개 설정). 관리자 전용
+  { title: '홍보센터', adminOnly: true, items: [{ key: 'sim', ko: '시뮬레이션', en: 'Simulation' }] },
   {
     title: '회사 페이지',
     items: [

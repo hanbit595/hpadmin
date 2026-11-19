@@ -5,7 +5,19 @@
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://hanbitinnotech.com; font-src https://fonts.gstatic.com https://hanbitinnotech.com; img-src 'self' data: blob: https://hanbitinnotech.com https://raw.githubusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://hanbitinnotech.com; font-src https://fonts.gstatic.com https://hanbitinnotech.com; img-src 'self' data: blob: https://hanbitinnotech.com https://raw.githubusercontent.com https://i.ytimg.com; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# 시뮬레이션 3D 미리보기 틀: 같은 관리자 화면 안 sandbox iframe 으로만 열림. 인라인 스크립트 허용, 외부 연결 차단
+/sim-preview
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
+/sim-preview.html
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
 
 /index.html
   Cache-Control: no-cache

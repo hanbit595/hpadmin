@@ -272,6 +272,16 @@
   PUT /api/free/{lang}/{name}/visible {visible} = menu.yml 에서 그 주소 소메뉴의 visible 만 바꿈(21개 포함). 기존 페이지 숨김은 "숨기면 메뉴와 페이지가 모두
   사라지고…" 확인창. DELETE /api/free/{lang}/{name} {sha} = created: true 만(기존 21개 403), 2단계 확인, 파일·메뉴 항목 한 커밋.
   편집 화면: created 페이지만 상단 제목·소개·이미지(hero_*)를 본문과 함께 저장(PUT 의 hero). audit free_create·free_visible·free_delete.
+- 시뮬레이션(2026-11-19, 관리자 전용, 메뉴 "홍보센터 > 시뮬레이션"): 규칙 출처 hopage build/cms_sim.py. 사례 cms/(en/)simulation/<slug>.md
+  (title·categories(시공사례 분류 4종)·kwp·modules·arrays·parking·youtube(필수)·thumbnail(/uploads/)·viewer(/uploads/sim/<slug>.html)·
+  related(/(en/)board/media/<이름>.html 1개)·visible·order·date(YYYY-MM-DD) + 설명 HTML), slug = [a-z0-9_-], new·settings 제외.
+  API /api/sim/{lang}(목록 GET·새로 POST)·/{slug}(GET·PUT 바뀐 칸만·DELETE)·/{slug}/viewer(POST 변환본 바이트). 설정 = 언어별 site.yml
+  simulation_public·simulation_intro(/api/settings 저장). audit sim_create·sim_save·sim_delete·sim_viewer.
+  3D 파일 변환은 브라우저 안에서만(src/sim/convert.ts, 원본은 서버로 안 보냄): SCENE_DATA 의 reference_photos 비움, background_variants 는
+  현장 재구성 배경(cleaned)만, 사진 배경이면 그것으로 교체, 코드의 reference_photos 이름 바꿈, 편집·파일 탭·되돌리기·다시 실행·편집본 저장·
+  평면 편집·녹화용 화면 숨김. 변환 뒤·서버 저장 때 reference_photos·data:image/jpeg·25MB 초과면 거부. 같은 slug 국·영은 3D 파일 공유,
+  사례 삭제 때 다른 언어가 안 쓰면 3D 파일도 삭제. 미리보기: /sim-preview(sandbox allow-scripts iframe, postMessage 로 변환본 받음,
+  이 주소만 인라인 스크립트 허용·외부 연결 차단 CSP). 관리자 화면 CSP 에 frame-src youtube-nocookie.com, img-src i.ytimg.com 추가.
 - 문의함 /api/inquiries: 목록·상세(열면 신규→확인)·상태·메모·CSV(export)·1년 지난 완료 삭제(purge, 관리자). audit inquiry_update·inquiry_export·inquiry_purge.
 
 ## 7. 대표 계정

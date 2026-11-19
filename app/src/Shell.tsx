@@ -16,6 +16,9 @@ const SiteSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ de
 const PopupsSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.PopupsSettings })));
 const FreeList = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeList })));
 const FreeEditor = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeEditor })));
+const SimList = lazy(() => import('./pages/SimPages').then((m) => ({ default: m.SimList })));
+const SimEditor = lazy(() => import('./pages/SimPages').then((m) => ({ default: m.SimEditor })));
+const SimSettings = lazy(() => import('./pages/SimPages').then((m) => ({ default: m.SimSettings })));
 const InquirySettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.InquirySettings })));
 
 type DocProps = { lang: Lang; onExpired: () => void; isAdmin: boolean };
@@ -148,6 +151,18 @@ export default function Shell({
           <FreeEditor key={`${lang}/${sub}`} lang={lang} name={sub} onExpired={onExpired} />
         ) : (
           <FreeList key={lang} lang={lang} onExpired={onExpired} />
+        )}
+      </Suspense>
+    );
+  else if (key === 'sim')
+    page = (
+      <Suspense fallback={<div className="loading">불러오는 중…</div>}>
+        {sub === 'settings' ? (
+          <SimSettings key={lang} lang={lang} onExpired={onExpired} />
+        ) : sub ? (
+          <SimEditor key={`${lang}/${sub}`} lang={lang} slug={sub} onExpired={onExpired} />
+        ) : (
+          <SimList key={lang} lang={lang} onExpired={onExpired} />
         )}
       </Suspense>
     );
