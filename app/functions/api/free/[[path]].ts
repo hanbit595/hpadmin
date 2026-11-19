@@ -136,7 +136,13 @@ async function onGet(env: Env, lang: Lang, name: string, ref: string | null) {
     const { md } = await read(env, lang, name, ref);
     return json({ ok: true, ref, body: md.body, mode: isVisual(md.fm) ? 'visual' : 'html' });
   }
-  const [{ path, file, md }, rn] = await Promise.all([read(env, lang, name), getFile(env, 'content/renames.json').catch(() => null)]);
+  const [{ path, file, md }, rn, mf] = await Promise.all([
+    read(env, lang, name),
+    getFile(env, 'content/renames.json').catch(() => null),
+    getFile(env, menuPath(lang)).catch(() => null),
+  ]);
+  // 홈페이지 메뉴 공개 여부(메뉴 항목이 없으면 null) — 편집 화면의 공개/숨김 단추
+  const visible = menuNames(mf?.text).get(norm(md.fm.path))?.visible ?? null;
   let renames: Record<string, string> = {};
   try {
     renames = rn ? (JSON.parse(rn.text) as Record<string, string>) : {};
@@ -145,7 +151,7 @@ async function onGet(env: Env, lang: Lang, name: string, ref: string | null) {
   }
   const imgs = [...md.body.matchAll(/<img\b[^>]*?\ssrc\s*=\s*"([^"]*)"/gi)].map((m) => sitePath(m[1].trim())).filter((p): p is string => !!p);
   const resolved = await resolvePaths(env, imgs, renames, 'view').catch(() => ({}) as Record<string, string>);
-  return json({ ok: true, path, sha: file.sha, fm: md.fm, body: md.body, branch: contentBranch(env), resolved, frameHead: FRAME_HEAD.includes(name) });
+  return json({ ok: true, path, sha: file.sha, fm: md.fm, body: md.body, branch: contentBranch(env), resolved, frameHead: FRAME_HEAD.includes(name), visible });
 }
 
 async function onPut(env: Env, request: Request, user: SessionUser, lang: Lang, name: string) {

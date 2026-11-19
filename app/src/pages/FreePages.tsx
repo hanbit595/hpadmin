@@ -5,7 +5,6 @@
 // - 본문을 이미지로 교체(사진 1장 + alt 필수), 사진 넣을 때 alt 입력
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SITE } from '../../shared/boards';
-import { FREE_GROUPS } from '../../shared/free';
 import { kst, request } from '../api';
 import { displayHtml, type AssetCtx } from '../assets';
 import { Card, DocLayout } from '../docs/ui';
@@ -48,7 +47,19 @@ const LANG_NAME: Record<Lang, string> = { ko: '국문', en: '영문' };
 const SLUG_RE = /^[a-z0-9_]{1,40}$/;
 
 /** 새 페이지 만들기(관리자): 언어·메뉴 위치·이름·slug·상단 제목·소개·이미지. 처음엔 숨김(visible: false) */
-function NewPage({ lang, onDone, onCancel, onExpired }: { lang: Lang; onDone: (slug: string, lang: Lang) => void; onCancel: () => void; onExpired: () => void }) {
+function NewPage({
+  lang,
+  group,
+  onDone,
+  onCancel,
+  onExpired,
+}: {
+  lang: Lang;
+  group: number;
+  onDone: (slug: string, lang: Lang) => void;
+  onCancel: () => void;
+  onExpired: () => void;
+}) {
   const [menus, setMenus] = useState<Partial<Record<Lang, MenuGroup[]>>>({});
   const [names, setNames] = useState<Set<string>>(new Set());
   const [langs, setLangs] = useState<Lang[]>([lang]);
@@ -67,10 +78,11 @@ function NewPage({ lang, onDone, onCancel, onExpired }: { lang: Lang; onDone: (s
         const d = r.data;
         setMenus((m) => ({ ...m, [l]: d.menu }));
         setNames((s) => new Set([...s, ...d.items.map((i) => i.name)]));
-        // 기본 위치: 첫 대메뉴의 맨 뒤
-        setForms((f) => ({ ...f, [l]: { ...f[l], after: (d.menu[0]?.items.length ?? 0) - 1 } }));
+        // 기본 위치: 왼쪽 메뉴에서 고른 대메뉴(다른 언어는 같은 순서의 대메뉴, 없으면 첫 대메뉴)의 맨 뒤
+        const g = d.menu[group] ? group : 0;
+        setForms((f) => ({ ...f, [l]: { ...f[l], group: g, after: (d.menu[g]?.items.length ?? 0) - 1 } }));
       });
-  }, [onExpired]);
+  }, [onExpired, group]);
 
   const slugError = !slug ? '' : !SLUG_RE.test(slug) ? '영문 소문자·숫자·_ 만 1~40자' : names.has(slug) ? '이미 있는 이름입니다' : '';
   const set = (l: Lang, k: keyof LangForm, v: string | number) => setForms((f) => ({ ...f, [l]: { ...f[l], [k]: v } }));
@@ -106,7 +118,7 @@ function NewPage({ lang, onDone, onCancel, onExpired }: { lang: Lang; onDone: (s
 
   return (
     <Card title="새 페이지 만들기">
-      <p className="muted">만든 페이지는 처음에 숨김입니다. 본문을 채운 뒤 목록에서 "공개"로 바꾸면 홈페이지 메뉴에 나타납니다.</p>
+      <p className="muted">만든 페이지는 처음에 숨김입니다. 본문을 채운 뒤 편집 화면의 "홈페이지에 공개"를 누르면 홈페이지 메뉴에 나타납니다.</p>
       <div className="field">
         <span>언어</span>
         <select value={langs.join(',')} onChange={(e) => setLangs(e.target.value.split(',') as Lang[])}>
@@ -189,83 +201,110 @@ function NewPage({ lang, onDone, onCancel, onExpired }: { lang: Lang; onDone: (s
   );
 }
 
-export function FreeList({ lang, onExpired }: { lang: Lang; onExpired: () => void }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [error, setError] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [note, setNote] = useState<Msg>(null);
-  const [busy, setBusy] = useState('');
-  const [del, setDel] = useState<{ row: Row; step: 1 | 2 } | null>(null);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    void request<{ items: Row[] }>('GET', `/api/free/${lang}`).then((r) => {
-      if (r.status === 401) return onExpired();
-      if (!r.ok || !r.data) return setError(r.error ?? '목록을 읽지 못했습니다.');
-      setRows(r.data.items);
-    });
-  }, [lang, onExpired, tick]);
-
-  async function toggle(r: Row) {
-    const next = !r.visible;
-    const ask =
-      !next && !r.created
-        ? '숨기면 메뉴와 페이지가 모두 사라지고, 주소로 들어와도 열리지 않습니다. 계속할까요?'
-        : `"${r.title}" 을(를) 홈페이지 메뉴에서 ${next ? '공개' : '숨김'}으로 바꿀까요?`;
-    if (!window.confirm(ask)) return;
-    setBusy(r.name);
-    const res = await request('PUT', `/api/free/${lang}/${r.name}/visible`, { visible: next });
-    setBusy('');
-    if (res.status === 401) return onExpired();
-    setNote(res.ok ? { kind: 'ok', text: `"${r.title}" ${next ? '공개' : '숨김'}으로 저장했습니다. 홈페이지 반영까지 몇 분 걸립니다.` } : { kind: 'error', text: res.error ?? '바꾸지 못했습니다.' });
-    setTick((n) => n + 1);
-  }
-
-  async function remove(r: Row) {
-    setDel(null);
-    setBusy(r.name);
-    const res = await request('DELETE', `/api/free/${lang}/${r.name}`, { sha: r.sha });
-    setBusy('');
-    if (res.status === 401) return onExpired();
-    setNote(res.ok ? { kind: 'ok', text: `"${r.title}" 페이지와 메뉴 항목을 삭제했습니다.` } : { kind: 'error', text: res.error ?? '삭제하지 못했습니다.' });
-    setTick((n) => n + 1);
-  }
-
-  if (error) return <p className="msg-error">{error}</p>;
-  if (!rows) return <div className="loading">불러오는 중…</div>;
-  // 묶음 = 홈페이지 메뉴의 대메뉴(메뉴에 없으면 기본 묶음), 메뉴 순서대로
-  const groups = [...new Set([...rows.map((r) => r.group), ...FREE_GROUPS.map((g) => g.title), '기타'])];
+/** 새 페이지 만들기 화면(왼쪽 메뉴 대분류의 "+ 새 페이지"): 그 대메뉴가 미리 선택됨 */
+export function FreeNew({ lang, group, onExpired, onChanged }: { lang: Lang; group: number; onExpired: () => void; onChanged: () => void }) {
   return (
     <div className="editor-page">
       <div className="ed-bar">
-        <span className="crumb-inline">사업 페이지</span>
-        <span className="ed-title">사업 페이지 {lang === 'en' ? '(영문)' : '(국문)'}</span>
+        <span className="ed-title">새 페이지 만들기 {lang === 'en' ? '(영문)' : '(국문)'}</span>
+      </div>
+      <NewPage
+        lang={lang}
+        group={group}
+        onExpired={onExpired}
+        onCancel={() => navigate(pathOf(lang, ''))}
+        onDone={(slug, l) => {
+          onChanged();
+          navigate(pathOf(l, `free/${slug}`));
+        }}
+      />
+    </div>
+  );
+}
+
+/** 편집 화면 안: 홈페이지 메뉴 공개/숨김, 새로 만든 페이지 삭제(2단계 확인). 옛 "사업 페이지" 목록에 있던 기능 */
+function FreeMenuCard({
+  lang,
+  name,
+  title,
+  path,
+  sha,
+  created,
+  visible,
+  onExpired,
+  onChanged,
+}: {
+  lang: Lang;
+  name: string;
+  title: string;
+  path: string;
+  sha: string;
+  created: boolean;
+  visible: boolean | null;
+  onExpired: () => void;
+  onChanged: (visible: boolean | null) => void;
+}) {
+  const [note, setNote] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  const [del, setDel] = useState<1 | 2 | 0>(0);
+
+  async function toggle() {
+    const next = !visible;
+    const ask =
+      !next && !created
+        ? '숨기면 메뉴와 페이지가 모두 사라지고, 주소로 들어와도 열리지 않습니다. 계속할까요?'
+        : `"${title}" 을(를) 홈페이지 메뉴에서 ${next ? '공개' : '숨김'}으로 바꿀까요?`;
+    if (!window.confirm(ask)) return;
+    setBusy(true);
+    const res = await request('PUT', `/api/free/${lang}/${name}/visible`, { visible: next });
+    setBusy(false);
+    if (res.status === 401) return onExpired();
+    if (!res.ok) return setNote({ kind: 'error', text: res.error ?? '바꾸지 못했습니다.' });
+    setNote({ kind: 'ok', text: `${next ? '공개' : '숨김'}으로 저장했습니다. 홈페이지 반영까지 몇 분 걸립니다.` });
+    onChanged(next);
+  }
+
+  async function remove() {
+    setDel(0);
+    setBusy(true);
+    const res = await request('DELETE', `/api/free/${lang}/${name}`, { sha });
+    setBusy(false);
+    if (res.status === 401) return onExpired();
+    if (!res.ok) return setNote({ kind: 'error', text: res.error ?? '삭제하지 못했습니다.' });
+    onChanged(null);
+    navigate(pathOf(lang, ''));
+  }
+
+  return (
+    <Card title="홈페이지 메뉴">
+      <div className="card-row wrap">
+        <small className="muted">{path}</small>
         <span className="ed-gap" />
-        {!creating && (
-          <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
-            새 페이지 만들기
+        {visible === null ? (
+          <small className="muted">메뉴 항목 없음</small>
+        ) : (
+          <>
+            <small className={`chip${visible ? ' on' : ''}`}>{visible ? '공개 중' : '숨김'}</small>
+            <button type="button" className="btn-outline" disabled={busy} onClick={() => void toggle()}>
+              {busy ? '저장 중…' : visible ? '숨기기' : '홈페이지에 공개'}
+            </button>
+          </>
+        )}
+        {created && (
+          <button type="button" className="btn-danger-outline" disabled={busy} onClick={() => setDel(1)}>
+            페이지 삭제
           </button>
         )}
       </div>
       {note && <div className={`notice ${note.kind === 'ok' ? 'notice-ok' : 'notice-error'}`}>{note.text}</div>}
-      {creating && (
-        <NewPage
-          lang={lang}
-          onExpired={onExpired}
-          onCancel={() => setCreating(false)}
-          onDone={(slug, l) => {
-            setCreating(false);
-            navigate(pathOf(l, `free/${slug}`));
-          }}
-        />
-      )}
-      {del && (
+      {del > 0 && (
         <div className="modal-back" role="presentation">
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="free-del-title">
-            <h2 id="free-del-title">{del.step === 1 ? '이 페이지를 삭제할까요?' : '정말 삭제할까요?'}</h2>
+            <h2 id="free-del-title">{del === 1 ? '이 페이지를 삭제할까요?' : '정말 삭제할까요?'}</h2>
             <p>
-              {del.step === 1 ? (
+              {del === 1 ? (
                 <>
-                  "{del.row.title}" ({del.row.path})
+                  "{title}" ({path})
                   <br />
                   페이지 파일과 홈페이지 메뉴 항목이 함께 삭제됩니다.
                 </>
@@ -274,60 +313,17 @@ export function FreeList({ lang, onExpired }: { lang: Lang; onExpired: () => voi
               )}
             </p>
             <div className="modal-btns">
-              <button type="button" className="btn-outline" onClick={() => setDel(null)} autoFocus>
+              <button type="button" className="btn-outline" onClick={() => setDel(0)} autoFocus>
                 취소
               </button>
-              <button type="button" className="btn-danger" onClick={() => (del.step === 1 ? setDel({ ...del, step: 2 }) : void remove(del.row))}>
-                {del.step === 1 ? '삭제' : '삭제합니다'}
+              <button type="button" className="btn-danger" onClick={() => (del === 1 ? setDel(2) : void remove())}>
+                {del === 1 ? '삭제' : '삭제합니다'}
               </button>
             </div>
           </div>
         </div>
       )}
-      <div className="doc-note">
-        홈페이지의 사업분야·제품·탄소중립·정부지원·ESG 페이지 본문입니다(관리자 전용). 주소는 바꿀 수 없습니다.
-      </div>
-      <p className="muted">
-        모든 페이지를 편집기(글자·사진을 화면에서 고침)나 코드(HTML 직접 수정) 어느 쪽으로든 열 수 있고, 편집 중에도 바꿀 수 있습니다. "기본"은 다음에 열 때의 방식이며 마지막으로 저장한 방식으로 바뀝니다.
-      </p>
-      {groups.map((g) => {
-        const list = rows.filter((r) => r.group === g);
-        if (!list.length) return null;
-        return (
-          <Card key={g} title={g}>
-            <ul className="free-list">
-              {list.map((r) => {
-                const to = pathOf(lang, `free/${r.name}`);
-                return (
-                  <li key={r.name} className="card-row wrap">
-                    <a href={to} onClick={linkClick(to)}>
-                      {r.title}
-                    </a>
-                    <small className="muted">{r.path}</small>
-                    <span className="ed-gap" />
-                    <small className={`chip${r.mode === 'visual' ? ' on' : ''}`}>{r.mode === 'visual' ? '기본: 편집기' : '기본: 코드'}</small>
-                    {r.created && <small className="chip">새 페이지</small>}
-                    {r.visible === null ? (
-                      <small className="muted">메뉴 항목 없음</small>
-                    ) : (
-                      <button type="button" className={`chip${r.visible ? ' on' : ''}`} disabled={!!busy} onClick={() => void toggle(r)} title="눌러서 공개/숨김 바꾸기">
-                        {busy === r.name ? '저장 중…' : r.visible ? '공개' : '숨김'}
-                      </button>
-                    )}
-                    {r.created && (
-                      <button type="button" className="btn-danger-outline" disabled={!!busy} onClick={() => setDel({ row: r, step: 1 })}>
-                        삭제
-                      </button>
-                    )}
-                    {r.broken && <small className="msg-error">파일 형식 오류</small>}
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        );
-      })}
-    </div>
+    </Card>
   );
 }
 
@@ -353,8 +349,27 @@ interface Version {
   message: string;
 }
 
-export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string; onExpired: () => void }) {
-  const [loaded, setLoaded] = useState<{ sha: string; fm: Record<string, unknown>; branch: string; resolved: Record<string, string>; frameHead: boolean } | null>(null);
+export function FreeEditor({
+  lang,
+  name,
+  group,
+  onExpired,
+  onChanged,
+}: {
+  lang: Lang;
+  name: string;
+  group?: string; // 왼쪽 메뉴의 대분류 이름
+  onExpired: () => void;
+  onChanged: () => void; // 공개/숨김·삭제 뒤 왼쪽 메뉴 다시 읽기
+}) {
+  const [loaded, setLoaded] = useState<{
+    sha: string;
+    fm: Record<string, unknown>;
+    branch: string;
+    resolved: Record<string, string>;
+    frameHead: boolean;
+    visible: boolean | null;
+  } | null>(null);
   const [error, setError] = useState('');
   const [body, setBody] = useState('');
   const [initial, setInitial] = useState('');
@@ -372,7 +387,7 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
   const [heroInit, setHeroInit] = useState<Hero | null>(null);
 
   useEffect(() => {
-    void request<{ sha: string; fm: Record<string, unknown>; body: string; branch: string; resolved: Record<string, string>; frameHead: boolean }>(
+    void request<{ sha: string; fm: Record<string, unknown>; body: string; branch: string; resolved: Record<string, string>; frameHead: boolean; visible: boolean | null }>(
       'GET',
       `/api/free/${lang}/${name}`,
     ).then((r) => {
@@ -423,8 +438,8 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
     return (
       <section className="card placeholder denied">
         <p>{error}</p>
-        <a className="btn-outline" href={pathOf(lang, 'free')} onClick={linkClick(pathOf(lang, 'free'))}>
-          목록으로
+        <a className="btn-outline" href={pathOf(lang, '')} onClick={linkClick(pathOf(lang, ''))}>
+          대시보드로
         </a>
       </section>
     );
@@ -550,7 +565,7 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
   return (
     <DocLayout
       title={`${title}${lang === 'en' ? ' (영문)' : ''}`}
-      group="사업 페이지"
+      group={group || '페이지'}
       dirty={dirty}
       saving={saving}
       onSave={() => void save()}
@@ -574,6 +589,20 @@ export function FreeEditor({ lang, name, onExpired }: { lang: Lang; name: string
         </div>
       }
     >
+      <FreeMenuCard
+        lang={lang}
+        name={name}
+        title={title}
+        path={sitePath}
+        sha={loaded.sha}
+        created={loaded.fm.created === true}
+        visible={loaded.visible}
+        onExpired={onExpired}
+        onChanged={(v) => {
+          setLoaded({ ...loaded, visible: v });
+          onChanged();
+        }}
+      />
       {hero && (
         <Card title="상단 제목·소개·이미지">
           <label className="field">

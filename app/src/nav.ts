@@ -16,17 +16,32 @@ export interface MenuGroup {
   items: MenuItem[];
 }
 
+// 화면 목록(제목·주소 확인용). 왼쪽 메뉴는 관리자 = 홈페이지 menu.yml(/api/nav) + 맨 아래 "관리",
+// 편집자 = 대시보드 + 게시판 3종(EDITOR_BOARDS) + 내 계정
+export const BOARDS: MenuGroup = {
+  title: '게시판',
+  items: [
+    { key: 'notice', ko: '회사소식', en: 'News', count: 'notice', stage: '3-2c' },
+    { key: 'media', ko: '시공사례', en: 'Projects', count: 'media', stage: '3-2c' },
+    { key: 'library', ko: 'E-Catalog', count: 'library', stage: '3-2c' },
+  ],
+};
+export const DASHBOARD: MenuGroup = { title: '', items: [{ key: '', ko: '대시보드', en: 'Dashboard' }] };
+/** 홈페이지 메뉴에 없는 관리 화면(맨 아래). 내 계정만 편집자도 */
+export const ADMIN_TAIL: MenuGroup = {
+  title: '관리',
+  items: [
+    { key: 'menu', ko: '메뉴', en: 'Menu', stage: '3-2d' },
+    { key: 'site', ko: '회사정보', en: 'Company Info', stage: '3-2d' },
+    { key: 'popups', ko: '팝업', en: 'Popup', stage: '3-2d' },
+    { key: 'audit', ko: '수정 기록' },
+    { key: 'account', ko: '내 계정' },
+    { key: 'users', ko: '직원 계정' },
+  ],
+};
 export const MENU: MenuGroup[] = [
-  { title: '', items: [{ key: '', ko: '대시보드', en: 'Dashboard' }] },
-  {
-    title: '게시판',
-    items: [
-      { key: 'notice', ko: '회사소식', en: 'News', count: 'notice', stage: '3-2c' },
-      { key: 'media', ko: '시공사례', en: 'Projects', count: 'media', stage: '3-2c' },
-      { key: 'library', ko: 'E-Catalog', count: 'library', stage: '3-2c' },
-    ],
-  },
-  // 홈페이지 홍보센터 > 시뮬레이션(사례·3D 파일·공개 설정). 관리자 전용
+  DASHBOARD,
+  BOARDS,
   { title: '홍보센터', adminOnly: true, items: [{ key: 'sim', ko: '시뮬레이션', en: 'Simulation' }] },
   {
     title: '회사 페이지',
@@ -38,21 +53,11 @@ export const MENU: MenuGroup[] = [
       { key: 'faq', ko: 'FAQ' },
     ],
   },
-  // 사업분야·제품·탄소중립·정부지원·ESG 페이지 본문(cms/free). 옛 "ESG 경영" 데이터 화면(esg.yml)은 메뉴에서 뺐다
-  { title: '사업 페이지', items: [{ key: 'free', ko: '사업 페이지', en: 'Business Pages' }] },
+  // 사업분야·제품·탄소중립·정부지원·ESG 페이지 본문(cms/free): /{lang}/free/{이름}, 새 페이지: /{lang}/newpage/{대메뉴 순서}
+  { title: '', adminOnly: true, items: [{ key: 'free', ko: '페이지 편집' }, { key: 'newpage', ko: '새 페이지 만들기' }] },
+  // 문의함(문의 설정은 그 안의 탭: /{lang}/inquiries/settings)
   { title: '문의', items: [{ key: 'inquiries', ko: '문의함' }] },
-  { title: '', adminOnly: true, items: [{ key: 'inquiry-settings', ko: '문의 설정' }] },
-  {
-    title: '사이트 설정',
-    adminOnly: true,
-    items: [
-      { key: 'menu', ko: '메뉴', en: 'Menu', stage: '3-2d' },
-      { key: 'site', ko: '회사정보', en: 'Company Info', stage: '3-2d' },
-      { key: 'popups', ko: '팝업', en: 'Popup', stage: '3-2d' },
-    ],
-  },
-  { title: '기록·계정', items: [{ key: 'audit', ko: '수정 기록' }, { key: 'account', ko: '내 계정' }] },
-  { title: '', adminOnly: true, items: [{ key: 'users', ko: '직원 계정' }] },
+  ADMIN_TAIL,
 ];
 
 /** 편집자(직원)가 쓸 수 있는 화면: 대시보드·게시판 3종(국·영)·내 계정. 그 밖(앞으로 만들 화면 포함)은 관리자 전용 */

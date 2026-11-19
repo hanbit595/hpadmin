@@ -117,8 +117,13 @@
   menu·site·popups(관리자) / users(관리자). 언어 없는 주소는 기억한 언어(브라우저 localStorage)의 대시보드로 이동.
 - 상단바: HANBIT Innotech 홈페이지 관리자, [국문 관리 | 영문 관리](선택 기억), 홈페이지 보기(국문 https://hanbitinnotech.com,
   영문 /en/index.html, 새 창), 표시 이름·권한(관리자/편집자), 로그아웃.
-- 왼쪽 메뉴: 대시보드 / 게시판(글 수 표시) / 회사 페이지 / 사이트 설정(관리자) / 직원 계정(관리자).
-  영문 모드는 "회사소식 (News)" 처럼 영문 병기. 편집자는 관리자 메뉴가 보이지 않고, 주소로 들어오면 "관리자만 사용할 수 있는 화면" 안내.
+- 왼쪽 메뉴(2026-11-19 재구성): 관리자는 대시보드(맨 위) + 홈페이지 menu.yml(국문 cms/settings, 영문 cms/en/settings)의
+  대·소분류·순서 그대로(GET /api/nav/{lang}, 관리자 전용, 화면 이동 때마다 다시 읽어 이름 변경·새 페이지 자동 반영) + 맨 아래 "관리"(메뉴·회사정보·팝업·수정 기록·내 계정·직원 계정).
+  소분류 link → 화면(shared/menunav.ts): /board/{notice|media|library}/ → 글 목록(글 수 배지), /page/{hanbit|history|cert|location}.html → 기존 화면,
+  /page/faq.html → FAQ, /page/inquiry.html → 문의함(문의 설정은 탭 /{lang}/inquiries/settings), /page/simulation.html → 시뮬레이션 사례 목록,
+  /page/{cms/free 이름}.html → 본문 편집(/{lang}/free/{이름}, 공개/숨김·새 페이지 삭제도 이 화면), 외부 주소 → ↗ 새 창. 연결 못 하면 "연결 없음".
+  visible: false·공개 스위치 꺼짐(faq.yml public, site.yml inquiry_public·simulation_public)은 회색 + "숨김"으로 표시. 대분류마다 "+ 새 페이지"(/{lang}/newpage/{대메뉴 순서}).
+  옛 "사업 페이지" 묶음·목록(/{lang}/free)은 없앴다. 편집자는 대시보드 + 게시판 3종(글 수) + 내 계정만, 주소로 들어오면 "관리자만 사용할 수 있는 화면" 안내.
 - 900px 이하: 메뉴를 접고 ☰ 로 여는 서랍(언어 전환·홈페이지 보기·사용자 정보 포함). 375px 가로 스크롤 없음.
 - 대시보드: 인사말 + "저장하면 1~2분 뒤 홈페이지에 반영됩니다", 바로 쓰기 3개(새 소식 쓰기·새 시공사례·인증서 추가),
   글 수 표(국문·영문), 홈페이지 반영 상태(한국 시간), 최근 수정 5건(커밋 메시지·시각, "누가"는 3-2c 이후), 현재 팝업(선택 언어).

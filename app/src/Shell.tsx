@@ -1,7 +1,8 @@
 // 관리자 틀: 상단바 + 왼쪽 메뉴(좁은 화면에서는 ☰ 로 여는 서랍) + 본문
-import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, request, type Summary, type User } from './api';
-import { MENU, SITE_URL, editorCan, findItem, label, parsePath, pathOf, saveLang, savedLang, type Lang } from './nav';
+import { ADMIN_TAIL, BOARDS, DASHBOARD, SITE_URL, editorCan, findItem, label, parsePath, pathOf, saveLang, savedLang, type Lang, type MenuItem } from './nav';
+import type { NavGroup, NavItem } from '../shared/menunav';
 import { NAME_RE, isBoard } from '../shared/boards';
 import BoardList from './pages/BoardList';
 // 글쓰기 화면(편집기 포함)은 열 때 따로 불러온다
@@ -14,7 +15,7 @@ const LocationPage = lazy(() => import('./docs/SectionPages').then((m) => ({ def
 const MenuSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.MenuSettings })));
 const SiteSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.SiteSettings })));
 const PopupsSettings = lazy(() => import('./docs/SettingsPages').then((m) => ({ default: m.PopupsSettings })));
-const FreeList = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeList })));
+const FreeNew = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeNew })));
 const FreeEditor = lazy(() => import('./pages/FreePages').then((m) => ({ default: m.FreeEditor })));
 const SimList = lazy(() => import('./pages/SimPages').then((m) => ({ default: m.SimList })));
 const SimEditor = lazy(() => import('./pages/SimPages').then((m) => ({ default: m.SimEditor })));
@@ -33,8 +34,56 @@ const DOC_PAGES: Record<string, (p: DocProps) => ReactNode> = {
   menu: (p) => <MenuSettings key={p.lang} lang={p.lang} onExpired={p.onExpired} />,
   site: (p) => <SiteSettings key={p.lang} lang={p.lang} onExpired={p.onExpired} />,
   popups: (p) => <PopupsSettings key={p.lang} lang={p.lang} onExpired={p.onExpired} />,
-  'inquiry-settings': (p) => <InquirySettings onExpired={p.onExpired} />,
 };
+
+type NavState = { lang: Lang; groups?: NavGroup[]; error?: string };
+
+/** 문의함 위 탭: 문의함 | 문의 설정(관리자 전용 화면 안) */
+function InquiryTabs({ lang, settings }: { lang: Lang; settings?: boolean }) {
+  const tabs = [
+    { to: pathOf(lang, 'inquiries'), name: '문의함', on: !settings },
+    { to: pathOf(lang, 'inquiries/settings'), name: '문의 설정', on: !!settings },
+  ];
+  return (
+    <div className="chips" role="tablist" aria-label="문의" style={{ marginBottom: 12 }}>
+      {tabs.map((t) => (
+        <a key={t.to} role="tab" aria-selected={t.on} className={`chip${t.on ? ' on' : ''}`} href={t.to} onClick={linkClick(t.to)}>
+          {t.name}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** 왼쪽 메뉴 항목 하나(홈페이지 menu.yml 소분류). 외부 링크는 ↗ + 새 창, 숨김은 회색 + "숨김" */
+function MenuLink({ it, lang, active, extra, onGo }: { it: NavItem; lang: Lang; active: boolean; extra?: ReactNode; onGo: () => void }) {
+  const hide = it.hidden ? <span className="nav-hide">숨김</span> : null;
+  const cls = `nav-item${active ? ' active' : ''}${it.hidden ? ' nav-hidden' : ''}`;
+  if (it.kind === 'external')
+    return (
+      <a className={cls} href={it.link} target="_blank" rel="noopener noreferrer" title="새 창으로 열림(관리 화면 없음)">
+        <span>
+          {it.label} <span className="nav-ext">↗</span>
+        </span>
+        {hide}
+      </a>
+    );
+  if (!it.to)
+    return (
+      <span className={cls} title={`편집 화면을 연결할 수 없는 주소: ${it.link}`}>
+        <span>{it.label}</span>
+        <span className="nav-hide">연결 없음</span>
+      </span>
+    );
+  const to = pathOf(lang, it.to);
+  return (
+    <a className={cls} href={to} aria-current={active ? 'page' : undefined} onClick={linkClick(to, onGo)} title={it.link}>
+      <span>{it.label}</span>
+      {extra}
+      {hide}
+    </a>
+  );
+}
 import DeployToast from './DeployToast';
 import { Account, AuditLog, Users } from './pages/AccountPages';
 import Dashboard from './pages/Dashboard';
@@ -125,6 +174,55 @@ export default function Shell({
     request<{ counts: Record<string, number> }>('GET', '/api/inquiries?status=new&page=1').then((r) => r.ok && r.data && setNewInq(r.data.counts.new ?? 0));
   }, [pathname, isAdmin]);
 
+  // 왼쪽 메뉴(관리자): 홈페이지 menu.yml. 화면을 옮길 때·공개/숨김을 바꾼 뒤 다시 읽는다(이름 변경·새 페이지 자동 반영)
+  const [nav, setNav] = useState<NavState | null>(null);
+  const [navTick, setNavTick] = useState(0);
+  const refreshNav = useCallback(() => setNavTick((n) => n + 1), []);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let alive = true;
+    request<{ groups: NavGroup[] }>('GET', `/api/nav/${lang}`).then((r) => {
+      if (!alive) return;
+      if (r.status === 401) return onExpired();
+      setNav(r.ok && r.data ? { lang, groups: r.data.groups } : { lang, error: r.error ?? '홈페이지 메뉴를 읽지 못했습니다.' });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isAdmin, lang, key, navTick, onExpired]);
+  const navGroups = nav?.lang === lang ? nav.groups : undefined;
+  const freeGroup = key === 'free' && sub ? navGroups?.find((g) => g.items.some((i) => i.to === `free/${sub}`))?.label : undefined;
+  // 지금 화면이 이 메뉴 항목인지(게시판 글·시뮬레이션 사례·문의 설정처럼 아래 주소 포함)
+  const isActive = (to: string) => fullKey === to || (!to.includes('/') && key === to);
+
+  /** 고정 메뉴 묶음(대시보드·게시판·관리). 편집자는 쓸 수 있는 화면만 */
+  const staticGroup = (g: { title: string; items: MenuItem[] }) => {
+    const items = g.items.filter((i) => isAdmin || editorCan(i.key));
+    if (!items.length) return null;
+    return (
+      <div className="nav-group" key={g.title || 'top'}>
+        {g.title && <div className="nav-title">{g.title}</div>}
+        {items.map((item) => {
+          const to = pathOf(lang, item.key);
+          const n = item.count ? counts?.[item.count] : undefined;
+          const on = item.key === '' ? key === '' : isActive(item.key);
+          return (
+            <a
+              key={item.key}
+              className={`nav-item${on ? ' active' : ''}`}
+              href={to}
+              aria-current={on ? 'page' : undefined}
+              onClick={linkClick(to, () => setDrawer(false))}
+            >
+              <span>{label(item, lang)}</span>
+              {item.count && item.count !== 'cert' && <span className="count">{n ?? '·'}</span>}
+            </a>
+          );
+        })}
+      </div>
+    );
+  };
+
   useEffect(() => {
     const name = key === '' ? '대시보드' : found ? found.item.ko : '없는 화면';
     document.title = `${name} · ${lang === 'en' ? '영문' : '국문'} | 한빛이노텍 관리자`;
@@ -144,15 +242,26 @@ export default function Shell({
     );
   else if (!isAdmin && !editorCan(key))
     page = <Placeholder title={found ? label(found.item, lang) : '관리자 화면'} message="관리자만 사용할 수 있는 화면입니다." lang={lang} denied />;
-  else if (key === 'free')
+  else if (key === 'free' && sub)
     page = (
       <Suspense fallback={<div className="loading">불러오는 중…</div>}>
-        {sub ? (
-          <FreeEditor key={`${lang}/${sub}`} lang={lang} name={sub} onExpired={onExpired} />
-        ) : (
-          <FreeList key={lang} lang={lang} onExpired={onExpired} />
-        )}
+        <FreeEditor key={`${lang}/${sub}`} lang={lang} name={sub} group={freeGroup} onExpired={onExpired} onChanged={refreshNav} />
       </Suspense>
+    );
+  else if (key === 'newpage' && sub && /^\d{1,2}$/.test(sub))
+    page = (
+      <Suspense fallback={<div className="loading">불러오는 중…</div>}>
+        <FreeNew key={`${lang}/${sub}`} lang={lang} group={Number(sub)} onExpired={onExpired} onChanged={refreshNav} />
+      </Suspense>
+    );
+  else if (key === 'inquiries' && sub === 'settings')
+    page = (
+      <>
+        <InquiryTabs lang={lang} settings />
+        <Suspense fallback={<div className="loading">불러오는 중…</div>}>
+          <InquirySettings onExpired={onExpired} />
+        </Suspense>
+      </>
     );
   else if (key === 'sim')
     page = (
@@ -166,7 +275,7 @@ export default function Shell({
         )}
       </Suspense>
     );
-  else if (!found || (sub && !isBoard(key)))
+  else if (!found || (sub && !isBoard(key) && key !== 'inquiries') || key === 'free' || key === 'newpage')
     page = <Placeholder title="없는 화면" message="주소가 올바르지 않습니다. 왼쪽 메뉴에서 선택해 주세요." lang={lang} />;
   else if (found.group.adminOnly && !isAdmin)
     page = <Placeholder title={label(found.item, lang)} message="관리자만 사용할 수 있는 화면입니다." lang={lang} denied />;
@@ -179,7 +288,13 @@ export default function Shell({
     );
   else if (isBoard(key))
     page = <Placeholder title="없는 글" message="글 주소가 올바르지 않습니다. 목록에서 선택해 주세요." lang={lang} />;
-  else if (key === 'inquiries') page = <Inquiries key={sub ?? 'list'} lang={lang} id={sub} isAdmin={isAdmin} onExpired={onExpired} />;
+  else if (key === 'inquiries')
+    page = (
+      <>
+        {!sub && <InquiryTabs lang={lang} />}
+        <Inquiries key={sub ?? 'list'} lang={lang} id={sub} isAdmin={isAdmin} onExpired={onExpired} />
+      </>
+    );
   else if (key === 'users' && !sub) page = <Users onExpired={onExpired} />;
   else if (key === 'audit' && !sub) page = <AuditLog onExpired={onExpired} />;
   else if (key === 'account' && !sub) page = <Account user={user} onRenamed={(n) => onUserChange({ ...user, displayName: n })} />;
@@ -243,30 +358,36 @@ export default function Shell({
               홈페이지 보기 ↗
             </a>
           </div>
-          {MENU.map((g) => ({ ...g, items: g.items.filter((i) => isAdmin || editorCan(i.key)) }))
-            .filter((g) => g.items.length && (!g.adminOnly || isAdmin))
-            .map((g, gi) => (
-            <div className="nav-group" key={gi}>
-              {g.title && <div className="nav-title">{g.title}</div>}
-              {g.items.map((item) => {
-                const to = pathOf(lang, item.key);
-                const n = item.count ? counts?.[item.count] : undefined;
-                return (
-                  <a
-                    key={item.key}
-                    className={`nav-item${key === item.key ? ' active' : ''}`}
-                    href={to}
-                    aria-current={key === item.key ? 'page' : undefined}
-                    onClick={linkClick(to, () => setDrawer(false))}
-                  >
-                    <span>{label(item, lang)}</span>
-                    {item.count && item.count !== 'cert' && <span className="count">{n ?? '·'}</span>}
-                    {item.key === 'inquiries' && newInq > 0 && <span className="count count-new">신규 {newInq}</span>}
-                  </a>
-                );
-              })}
-            </div>
-          ))}
+          {staticGroup(DASHBOARD)}
+          {!isAdmin && staticGroup(BOARDS)}
+          {isAdmin && !navGroups && (
+            <>
+              <div className="nav-warn">{nav?.lang === lang && nav.error ? `${nav.error} 게시판만 표시합니다.` : '홈페이지 메뉴 불러오는 중…'}</div>
+              {staticGroup(BOARDS)}
+            </>
+          )}
+          {isAdmin &&
+            navGroups?.map((g) => (
+              <div className="nav-group" key={g.index}>
+                <div className="nav-title">
+                  {g.label} {g.hidden && <span className="nav-hide">숨김</span>}
+                </div>
+                {g.items.map((it, ii) => {
+                  const n = it.kind === 'board' && it.to ? counts?.[it.to as 'notice' | 'media' | 'library'] : undefined;
+                  const extra =
+                    it.kind === 'board' ? (
+                      <span className="count">{n ?? '·'}</span>
+                    ) : it.kind === 'inquiry' && newInq > 0 ? (
+                      <span className="count count-new">신규 {newInq}</span>
+                    ) : undefined;
+                  return <MenuLink key={ii} it={it} lang={lang} active={!!it.to && isActive(it.to)} extra={extra} onGo={() => setDrawer(false)} />;
+                })}
+                <a className="nav-add" href={pathOf(lang, `newpage/${g.index}`)} onClick={linkClick(pathOf(lang, `newpage/${g.index}`), () => setDrawer(false))}>
+                  + 새 페이지
+                </a>
+              </div>
+            ))}
+          {staticGroup(ADMIN_TAIL)}
         </nav>
 
         <main className="content">{page}</main>

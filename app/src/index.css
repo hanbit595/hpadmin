@@ -337,6 +337,36 @@ input {
   background: #fff;
   color: var(--navy);
 }
+/* 홈페이지 메뉴에서 숨김(visible: false·공개 스위치 꺼짐) */
+.nav-item.nav-hidden > span:first-child {
+  color: var(--muted);
+}
+.nav-hide {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.nav-ext {
+  color: var(--muted);
+}
+.nav-add {
+  display: block;
+  padding: 4px 12px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+.nav-add:hover {
+  color: var(--navy);
+}
+.nav-warn {
+  padding: 6px 12px;
+  color: #b42318;
+  font-size: 12px;
+}
 .backdrop {
   display: none;
 }
