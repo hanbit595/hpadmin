@@ -146,6 +146,55 @@ input {
   color: var(--muted);
   text-align: center;
 }
+a.login-help {
+  display: block;
+  color: var(--navy);
+}
+
+/* 2단계 인증(OTP) 단계 (S3) */
+.login-step {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+.otp-guide {
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+.otp-guide li {
+  margin-bottom: 8px;
+}
+.otp-key {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  word-break: break-all;
+  user-select: all;
+}
+.recovery-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+  padding-left: 22px;
+  font-size: 15px;
+}
+.btn-link {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
 
 /* ───── 상단바 ───── */
 .layout {

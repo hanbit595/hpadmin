@@ -14,6 +14,8 @@ export interface ApiResult<T> {
   data?: T;
   error?: string;
   lockedUntil?: number;
+  /** OTP 단계가 끝나 처음부터 다시 로그인해야 함(S3) */
+  restart?: boolean;
 }
 
 export interface Counts {
@@ -113,6 +115,7 @@ export async function request<T>(
       status: res.status,
       error: typeof json.error === 'string' ? json.error : `요청을 처리하지 못했습니다(${res.status}).`,
       lockedUntil: typeof json.lockedUntil === 'number' ? json.lockedUntil : undefined,
+      restart: json.restart === true,
     };
   } catch {
     return { ok: false, status: 0, error: '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.' };
@@ -121,8 +124,10 @@ export async function request<T>(
 
 export const api = {
   me: () => request<{ user: User }>('GET', '/api/auth/me'),
+  /** 편집자는 user 가 바로 오고, 관리자는 mfa 단계(otp/enroll)로 넘어간다(S3) */
   login: (username: string, password: string, remember: boolean) =>
-    request<{ user: User }>('POST', '/api/auth/login', { username, password, remember }),
+    request<{ user?: User; mfa?: 'otp' | 'enroll'; secret?: string; otpauth?: string }>('POST', '/api/auth/login', { username, password, remember }),
+  mfa: (code: string) => request<{ user: User; recoveryCodes?: string[]; recoveryLeft?: number }>('POST', '/api/auth/mfa', { code }),
   logout: () => request<object>('POST', '/api/auth/logout', {}),
   summary: (lang: Lang) => request<Summary>('GET', `/api/site/summary?lang=${lang}`),
   deployStatus: () => request<DeployStatus>('GET', '/api/deploy/status'),

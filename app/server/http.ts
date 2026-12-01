@@ -4,6 +4,8 @@ export interface Env {
   GITHUB_TOKEN?: string;
   /** 게시판 저장 대상 hopage 브랜치(3-2c: admin-dev, 3-2f: main) */
   CONTENT_BRANCH?: string;
+  /** 관리자 OTP 비밀값 암호화 키(base64url 32바이트, 비밀 환경변수). S3 */
+  TOTP_KEY?: string;
 }
 
 export const SECURITY_HEADERS: Record<string, string> = {

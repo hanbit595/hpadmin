@@ -4,7 +4,8 @@ import type { Env } from './http';
 
 export const COOKIE_NAME = '__Host-hb_sess';
 export const SESSION_HOURS_DEFAULT = 12;
-export const SESSION_DAYS_REMEMBER = 30;
+/** S3: 30일 → 14일 */
+export const SESSION_DAYS_REMEMBER = 14;
 
 export interface SessionUser {
   sessionId: string;
@@ -37,13 +38,14 @@ export function clearCookie(): string {
   return `${COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`;
 }
 
-export async function createSession(env: Env, userId: number, remember: boolean, userAgent: string) {
+/** mfa: OTP 확인을 거친 세션이면 true(관리자는 true 인 세션만 유효, S3) */
+export async function createSession(env: Env, userId: number, remember: boolean, userAgent: string, mfa = false) {
   const token = toBase64Url(randomBytes(32));
   const maxAgeSec = remember ? SESSION_DAYS_REMEMBER * 86400 : SESSION_HOURS_DEFAULT * 3600;
   const now = Date.now();
   const stmt = env.DB.prepare(
-    'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?, ?)',
-  ).bind(crypto.randomUUID(), userId, await sha256Hex(token), now + maxAgeSec * 1000, now, userAgent.slice(0, 300));
+    'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, user_agent, mfa) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).bind(crypto.randomUUID(), userId, await sha256Hex(token), now + maxAgeSec * 1000, now, userAgent.slice(0, 300), mfa ? 1 : 0);
   return { token, maxAgeSec, stmt };
 }
 
@@ -53,7 +55,8 @@ export async function getSession(env: Env, request: Request): Promise<SessionUse
   const row = await env.DB.prepare(
     `SELECT s.id AS session_id, u.id, u.username, u.display_name, u.role, u.must_change
        FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
+      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1
+        AND (u.role <> 'admin' OR s.mfa = 1)`,
   )
     .bind(await sha256Hex(token), Date.now())
     .first<{ session_id: string; id: number; username: string; display_name: string; role: 'admin' | 'editor'; must_change: number }>();

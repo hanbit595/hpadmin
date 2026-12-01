@@ -3,6 +3,7 @@
 // POST /api/users                    추가 {username, displayName, role} → 임시 비밀번호(1회 표시), 첫 로그인 때 변경 강제
 // POST /api/users/{id}/reset         비밀번호 초기화(임시 비밀번호, 그 사람 세션 모두 종료)
 // POST /api/users/{id}/unlock        잠금 해제
+// POST /api/users/{id}/otp-reset     OTP 초기화(휴대폰 분실·교체, 복구 코드도 삭제, 그 사람 세션 모두 종료 → 다음 로그인 때 다시 등록) S3
 // PATCH /api/users/{id}              {displayName?, role?, active?} (마지막 관리자 강등·중지 금지, 본인 중지·강등 금지)
 import { hashPassword, randomBytes } from '../../../server/crypto';
 import { fail, json, readJson, str, type Env } from '../../../server/http';
@@ -18,6 +19,7 @@ interface Row {
   locked_until: number | null;
   must_change: number;
   created_at: number;
+  totp_secret: string | null;
 }
 
 /** 헷갈리는 글자(0·O·1·l·I) 없는 12자 임시 비밀번호 */
@@ -35,6 +37,7 @@ function view(r: Row) {
     active: r.active === 1,
     locked: !!r.locked_until && r.locked_until > Date.now(),
     mustChange: r.must_change === 1,
+    otp: !!r.totp_secret,
     createdAt: r.created_at,
   };
 }
@@ -82,6 +85,16 @@ async function act(env: Env, me: SessionUser, id: number, action: string, body: 
       auditStmt(env, me.id, 'user_reset', u.username, {}),
     ]);
     return json({ ok: true, username: u.username, tempPassword: temp });
+  }
+  if (method === 'POST' && action === 'otp-reset') {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET totp_secret = NULL, totp_last_step = NULL, updated_at = ? WHERE id = ?').bind(now, id),
+      env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(id),
+      env.DB.prepare('DELETE FROM login_challenges WHERE user_id = ?').bind(id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+      auditStmt(env, me.id, 'user_otp_reset', u.username, {}),
+    ]);
+    return json({ ok: true, self: id === me.id });
   }
   if (method === 'POST' && action === 'unlock') {
     await env.DB.batch([

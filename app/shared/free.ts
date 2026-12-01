@@ -86,9 +86,11 @@ function cleanPart(s: string, removed: Set<string>): string {
 
 export function sanitizeHtml(html: string): { html: string; removed: string[] } {
   const removed = new Set<string>();
-  // HTML 주석은 그대로(슬라이드 위치 표시 <!--hb-script-N--> 보존)
-  const parts = html.split(/(<!--[\s\S]*?-->)/);
-  const out = parts.map((p, i) => (i % 2 ? p : cleanPart(p, removed))).join('');
+  // 슬라이드 위치 표시 <!--hb-script-N--> 만 그대로 두고, 그 밖의 HTML 주석은 지운다(S3).
+  // 주석을 그대로 두면 <!--><img onerror=…>--> 처럼 브라우저와 해석이 달라지는 틈으로 위험 코드가 통과할 수 있다.
+  // 주석은 화면에 보이지 않으므로 지워도 결과가 같고, "안전하지 않은 코드" 안내에는 넣지 않는다.
+  const parts = html.split(/(<!--\s*hb-script-[\w-]+\s*-->)/);
+  const out = parts.map((p, i) => (i % 2 ? p : cleanPart(p.replace(/<!--[\s\S]*?(?:-->|$)/g, ''), removed))).join('');
   return { html: out, removed: [...removed] };
 }
 

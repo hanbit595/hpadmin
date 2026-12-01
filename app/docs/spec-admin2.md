@@ -27,11 +27,25 @@
 - 잠금: 같은 계정 5회 연속 실패 → 10분 잠금(locked_until). 잠금 중에는 비밀번호가 맞아도 거부하고 남은 시간을 "약 N분" 으로 안내.
   잠금이 걸릴 때 failed_count 는 0으로 되돌린다. 로그인 성공 시 failed_count=0, locked_until=NULL.
 - 세션: 32바이트 무작위 토큰(base64url)을 쿠키로만 전달, D1 에는 SHA-256 해시만 저장.
-  쿠키 이름 `__Host-hb_sess`, HttpOnly, Secure, SameSite=Strict, Path=/. 기본 12시간, "로그인 유지" 체크 시 30일.
+  쿠키 이름 `__Host-hb_sess`, HttpOnly, Secure, SameSite=Strict, Path=/. 기본 12시간, "로그인 유지" 체크 시 14일(S3, 이전 30일).
   로그아웃 시 D1 세션 행 삭제 + 쿠키 삭제. 만료 세션은 로그인 때 정리한다. 비밀번호 변경 시 현재 세션 외 모든 세션 삭제.
+- 관리자 2단계 인증(OTP, S3 2026-12): 관리자(admin) 계정은 필수, 편집자(editor)는 비밀번호만.
+  - 방식: TOTP(RFC 6238, 30초·6자리·SHA-1, 인증 앱 호환). 시계 오차 ±1단계 인정, 이미 쓴 단계는 거부(totp_last_step).
+  - 흐름: POST /api/auth/login 비밀번호 통과 → 관리자는 세션 대신 대기 쿠키 `__Host-hb_mfa`(5분, D1 login_challenges 에 해시) 발급,
+    응답 `{mfa:'otp'}` 또는 미등록이면 `{mfa:'enroll', secret, otpauth}`(설정 키 직접 입력·otpauth 링크, QR 은 없음).
+    → POST /api/auth/mfa `{code}` 통과 시 세션 발급(sessions.mfa=1). 등록 때 복구 코드 10개(XXXX-XXXX, 1회용, 해시만 저장)를 한 번만 보여 준다.
+  - 관리자 세션은 mfa=1 이어야 유효(편집자 → 관리자로 바뀐 기존 세션은 자동 무효).
+  - 실패: OTP 실패도 계정 실패 횟수(5회 → 10분 잠금)에 더한다. 실패 횟수는 OTP 까지 통과해야 0. 대기 상태는 5회 틀리면 처음부터.
+  - OTP 비밀값은 AES-GCM 으로 암호화해 D1 에 저장. 키는 Pages 비밀 `TOTP_KEY`(base64url 32바이트). 없으면 관리자 로그인 500 안내.
+    TOTP_KEY 를 바꾸면 모든 관리자가 OTP 를 다시 등록해야 한다(바꾸기 전 보고).
+  - 분실: 복구 코드로 로그인 → 직원 계정 화면 "OTP 다시 등록". 다른 관리자는 "OTP 초기화"(복구 코드 삭제·세션 종료) 가능.
+    관리자가 모두 잠긴 경우: `npx wrangler d1 execute hanbit-admin-db --remote --command "UPDATE users SET totp_secret=NULL, totp_last_step=NULL WHERE username='아이디'"`.
+- IP별 실패 제한(S3): 같은 IP(CF-Connecting-IP) 로그인·OTP 실패가 10분 안에 20회를 넘으면 그 IP 의 로그인·OTP 를 429 로 거부(login_ip_fails).
 - GET·HEAD 외 모든 요청(POST 등)은 Origin 헤더가 자기 주소(요청 URL 의 origin)와 같아야 한다. 없거나 다르면 403.
 - 오류 메시지는 한국어. 서버 내부 오류는 내용 없이 "서버 오류가 발생했습니다." 만 반환.
 - 기록(audit_log): 로그인 성공·실패·잠금·잠금 중 시도·로그아웃·비밀번호 변경(성공·실패).
+  S3 추가: OTP 실패(mfa_fail)·OTP 등록(mfa_enroll)·복구 코드 사용(mfa_recovery)·IP 차단(login_ip_blocked)·OTP 초기화(user_otp_reset).
+- 편집기 정화(shared/free.ts sanitizeHtml, S3): 슬라이드 표시 `<!--hb-script-N-->` 외의 HTML 주석은 지운다(주석 해석 차이를 이용한 우회 차단).
 - 응답 헤더(API·정적 파일 공통): `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Strict-Transport-Security`, `Permissions-Policy`, `Content-Security-Policy`(자기 주소 + Google Fonts).
   API 응답은 `Cache-Control: no-store`. 화면 HTML 에 `<meta name="robots" content="noindex, nofollow">`, robots.txt 전체 차단.
@@ -92,7 +106,8 @@
 모든 응답은 JSON `{ ok: true, ... }` 또는 `{ ok: false, error: "한국어 메시지" }`.
 | 메서드·경로 | 로그인 | 설명 | 주요 응답 |
 |---|---|---|---|
-| POST /api/auth/login | 아니오 | `{username, password, remember}` 확인 후 세션 쿠키 발급 | 200 `{user}` / 400 입력 누락 / 401 불일치 / 403 중지 계정 / 423 잠금(`lockedUntil`) |
+| POST /api/auth/login | 아니오 | `{username, password, remember}` 확인 후 세션 쿠키 발급(관리자는 OTP 대기 쿠키, S3) | 200 `{user}` 또는 `{mfa, secret?, otpauth?}` / 400 입력 누락 / 401 불일치 / 403 중지 계정 / 423 잠금(`lockedUntil`) / 429 IP 차단 / 500 TOTP_KEY 없음 |
+| POST /api/auth/mfa | 대기 쿠키 | `{code}` 6자리 OTP 또는 복구 코드 확인 후 세션 쿠키 발급(S3) | 200 `{user, recoveryCodes?, recoveryLeft?}` / 401 불일치·만료(`restart`) / 423 잠금 / 429 IP 차단 |
 | POST /api/auth/logout | 선택 | 세션 삭제, 쿠키 삭제 | 200 |
 | GET /api/auth/me | 예 | 현재 사용자 | 200 `{user: {username, displayName, role}}` / 401 |
 | POST /api/auth/password | 예 | `{currentPassword, newPassword}`, 새 비밀번호 8자 이상 | 200 / 400 |

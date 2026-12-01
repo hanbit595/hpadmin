@@ -136,6 +136,12 @@ const ACTION: Record<string, string> = {
   user_reset: '비밀번호 초기화',
   user_unlock: '잠금 해제',
   user_update: '직원 계정 변경',
+  // S3 보안 묶음
+  mfa_fail: 'OTP 실패',
+  mfa_enroll: 'OTP 등록',
+  mfa_recovery: '복구 코드로 로그인',
+  login_ip_blocked: '접속 위치 차단(실패 과다)',
+  user_otp_reset: 'OTP 초기화',
 };
 
 interface AuditItem {
@@ -284,6 +290,7 @@ interface Staff {
   active: boolean;
   locked: boolean;
   mustChange: boolean;
+  otp: boolean;
 }
 
 export function Users({ onExpired }: { onExpired: () => void }) {
@@ -393,6 +400,7 @@ export function Users({ onExpired }: { onExpired: () => void }) {
                   {!u.active ? <span className="state state-hidden">중지</span> : <span className="state state-public">사용</span>}
                   {u.locked && <span className="state state-hidden"> 잠김</span>}
                   {u.mustChange && <small className="muted"> 비밀번호 변경 전</small>}
+                  {u.role === 'admin' && <small className="muted">{u.otp ? ' · OTP 사용' : ' · OTP 미등록(다음 로그인 때 등록)'}</small>}
                 </td>
                 <td className="col-act">
                   {u.locked && (
@@ -410,6 +418,24 @@ export function Users({ onExpired }: { onExpired: () => void }) {
                   >
                     비밀번호 초기화
                   </button>{' '}
+                  {u.otp && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-row"
+                        onClick={() =>
+                          window.confirm(
+                            u.id === me
+                              ? '내 OTP 를 다시 등록할까요? 지금 바로 로그아웃되고, 다시 로그인할 때 새 휴대폰으로 등록합니다. (기존 복구 코드는 못 쓰게 됩니다)'
+                              : `${u.displayName} 의 OTP 를 초기화할까요? 휴대폰을 잃어버렸을 때 씁니다. 지금 로그인된 곳은 모두 로그아웃되고, 다음 로그인 때 다시 등록합니다.`,
+                          ) &&
+                          void run('POST', `/api/users/${u.id}/otp-reset`, {}, u.id === me ? 'OTP 를 초기화했습니다. 다시 로그인해 주세요.' : 'OTP 를 초기화했습니다.')
+                        }
+                      >
+                        {u.id === me ? 'OTP 다시 등록' : 'OTP 초기화'}
+                      </button>{' '}
+                    </>
+                  )}
                   <button
                     type="button"
                     className={`btn-row${u.active ? ' danger' : ''}`}
