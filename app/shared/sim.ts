@@ -4,9 +4,8 @@ import { CATEGORIES, type Lang } from './boards';
 /** 사례 파일 이름(slug): 영문 소문자·숫자·_·- (빌드 SLUG). 화면 주소와 겹치는 new·settings 는 쓰지 않는다 */
 export const SIM_SLUG_RE = /^[a-z0-9_-]{1,60}$/;
 export const SIM_RESERVED = ['new', 'settings'];
-/** 3D 파일: uploads/sim/<slug>.html, 25MB 이하, 원본 사진 흔적 금지(빌드 check_sim_files) */
+/** 3D 파일: uploads/sim/<slug>.html, 25MB 이하(빌드 check_sim_files). 화면의 사진·배경은 그대로 공개(2026-12-08 규칙 변경) */
 export const SIM_MAX = 25 * 1024 * 1024;
-export const SIM_BANNED = ['reference_photos', 'data:image/jpeg'];
 export const RELATED_RE = /^\/(en\/)?board\/media\/[\w.-]+\.html$/;
 export const CAT_EN: Record<string, string> = { 태양광발전장치: 'PV System', BIPV: 'BIPV', 주차장태양광: 'Solar Carport', 기타: 'Others' };
 
@@ -72,8 +71,6 @@ export function checkSim(fm: Record<string, unknown>, slug: string): string | nu
 /** 3D 파일 안전 검사(빌드와 같음). 문제가 있으면 한국어 문구 */
 export function checkViewer(text: string, size: number): string | null {
   if (size > SIM_MAX) return `3D 파일이 25MB 를 넘습니다(${(size / 1048576).toFixed(1)}MB).`;
-  const bad = SIM_BANNED.filter((w) => text.includes(w));
-  if (bad.length) return `3D 파일에 원본 사진 흔적(${bad.join(', ')})이 남아 있어 저장할 수 없습니다.`;
   if (!/^\s*(<!doctype html|<html)/i.test(text)) return 'HTML 파일이 아닙니다.';
   return null;
 }

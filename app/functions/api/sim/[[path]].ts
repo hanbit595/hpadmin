@@ -157,7 +157,7 @@ async function remove(env: Env, request: Request, user: SessionUser, lang: Lang,
   return json({ ok: true, path, commit, removed, branch: contentBranch(env) });
 }
 
-/** 3D 파일 저장: 본문 = 브라우저에서 변환한 보기 전용 HTML. 원본 사진 흔적·25MB 초과는 거부(빌드 실패 조건과 같음) */
+/** 3D 파일 저장: 본문 = 브라우저에서 변환한 보기 전용 HTML. 25MB 초과·HTML 아님은 거부(빌드 실패 조건과 같음) */
 async function saveViewer(env: Env, request: Request, user: SessionUser, lang: Lang, slug: string) {
   const len = Number(request.headers.get('Content-Length') ?? '0');
   if (len > SIM_MAX) return fail(413, '3D 파일이 25MB 를 넘습니다.');

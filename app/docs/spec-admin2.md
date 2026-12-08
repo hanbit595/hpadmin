@@ -297,9 +297,11 @@
   related(/(en/)board/media/<이름>.html 1개)·visible·order·date(YYYY-MM-DD) + 설명 HTML), slug = [a-z0-9_-], new·settings 제외.
   API /api/sim/{lang}(목록 GET·새로 POST)·/{slug}(GET·PUT 바뀐 칸만·DELETE)·/{slug}/viewer(POST 변환본 바이트). 설정 = 언어별 site.yml
   simulation_public·simulation_intro(/api/settings 저장). audit sim_create·sim_save·sim_delete·sim_viewer.
-  3D 파일 변환은 브라우저 안에서만(src/sim/convert.ts, 원본은 서버로 안 보냄): SCENE_DATA 의 reference_photos 비움, background_variants 는
-  현장 재구성 배경(cleaned)만, 사진 배경이면 그것으로 교체, 코드의 reference_photos 이름 바꿈, 편집·파일 탭·되돌리기·다시 실행·편집본 저장·
-  평면 편집·녹화용 화면 숨김. 변환 뒤·서버 저장 때 reference_photos·data:image/jpeg·25MB 초과면 거부. 같은 slug 국·영은 3D 파일 공유,
+  3D 파일 변환은 브라우저 안에서만(src/sim/convert.ts, 원본 편집용 파일은 서버로 안 보내고 홈페이지에 원본 다운로드 링크도 없음).
+  (2026-12-08 변경) 화면 내용은 그대로: SCENE_DATA 의 현장 사진·항공사진·도면 배경·3D 형상을 지우지 않는다. 편집 기능만 숨긴다 =
+  도면 편집·파일 탭(파일 불러오기·JSON/GLB/PNG/SVG 내보내기)·되돌리기·다시 실행·편집 모델 표시·편집본 HTML 저장·평면 편집·녹화용 화면.
+  음영 분석 탭(3D 회전·확대·시간대 재생·날짜·범례·화면 표시)은 남긴다. 우클릭·저장 방지 장치는 넣지 않는다.
+  변환본이 10MB 를 넘으면 SCENE_DATA 안 사진(jpeg·png·webp)만 긴 변 1920px 로 줄인다(위치·축척 값 유지). 변환 뒤·서버 저장 때 25MB 초과면 거부. 같은 slug 국·영은 3D 파일 공유,
   사례 삭제 때 다른 언어가 안 쓰면 3D 파일도 삭제. 미리보기: /sim-preview(sandbox allow-scripts iframe, postMessage 로 변환본 받음,
   이 주소만 인라인 스크립트 허용·외부 연결 차단 CSP). 관리자 화면 CSP 에 frame-src youtube-nocookie.com, img-src i.ytimg.com 추가.
 - 문의함 /api/inquiries: 목록·상세(열면 신규→확인)·상태·메모·CSV(export)·1년 지난 완료 삭제(purge, 관리자). audit inquiry_update·inquiry_export·inquiry_purge.

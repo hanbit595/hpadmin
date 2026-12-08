@@ -575,7 +575,7 @@ function ViewerCard({
     setBusy('변환 중…');
     try {
       const text = await file.text();
-      setRes(convertSimHtml(text, file.size));
+      setRes(await convertSimHtml(text, file.size));
     } catch (e) {
       setErr(e instanceof ConvertError ? e.message : '파일을 변환하지 못했습니다.');
     } finally {
@@ -613,8 +613,9 @@ function ViewerCard({
     <div className="ed-card">
       <h2 className="doc-card-title">3D 파일 (보기 전용으로 변환해 올림)</h2>
       <p className="muted">
-        음영분석 HTML(V7 형식)을 고르면 <b>이 브라우저 안에서</b> 현장 사진·항공사진·도면 배경과 편집 기능을 지운 보기 전용본으로 바꿉니다. 원본은 서버로
-        보내지 않습니다. 저장 위치: /{viewerFile(slug)} (국·영 같은 주소 이름이면 함께 씀)
+        음영분석 HTML(V7 형식)을 고르면 <b>이 브라우저 안에서</b> 화면 내용(현장 사진·항공사진·도면 배경 포함)은 그대로 두고 편집 기능(수정·저장·내보내기·
+        파일 불러오기)만 숨긴 보기 전용본으로 바꿉니다. 10MB 가 넘으면 안의 사진만 긴 변 1920px 로 줄입니다. 원본 편집용 파일은 서버로 보내지 않습니다.
+        저장 위치: /{viewerFile(slug)} (국·영 같은 주소 이름이면 함께 씀)
       </p>
       {current && (
         <p>
@@ -650,8 +651,10 @@ function ViewerCard({
           <div className="notice notice-ok" role="status">
             <b>변환 결과</b> — {name}
             <br />
-            크기: {sizeLabel(res.before)} → <b>{sizeLabel(res.after)}</b> · 지운 현장 사진 {res.photos}장
-            {res.backgrounds.length > 0 && ` · 지운 배경: ${res.backgrounds.join(', ')}`}
+            크기: {sizeLabel(res.before)} → <b>{sizeLabel(res.after)}</b>
+            {res.after > 10 * 1024 * 1024 && (res.resized > 0 ? ` · 10MB 초과라 사진 ${res.resized}장을 긴 변 1920px 로 줄임` : ' · 10MB 초과(사진이 이미 1920px 이하라 줄이지 않음)')}
+            <br />
+            숨긴 편집 기능: {res.removed.join(' · ') || '없음'}
             <br />
             남은 기능: {res.kept.join(' · ')}
           </div>
