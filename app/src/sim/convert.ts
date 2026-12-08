@@ -39,10 +39,36 @@ var v=document.getElementById('view3d');if(v)v.click();
 window.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&/^[zysZYS]$/.test(e.key)){e.stopImmediatePropagation();e.preventDefault()}},true);
 })();</script>`;
 
+/** data: URI → Blob. fetch(data:) 는 관리자 화면 CSP(connect-src 'self')에 막히므로 직접 푼다 */
+export function dataUriToBlob(uri: string): Blob {
+  const comma = uri.indexOf(',');
+  if (!uri.startsWith('data:') || comma < 0) throw new Error('data: 형식이 아닙니다');
+  const meta = uri.slice(5, comma);
+  const body = uri.slice(comma + 1);
+  const type = meta.split(';')[0] || 'application/octet-stream';
+  if (/;base64$/i.test(meta)) {
+    let bin: string;
+    try {
+      bin = atob(body.replace(/\s+/g, ''));
+    } catch {
+      throw new Error('base64 내용이 올바르지 않습니다');
+    }
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+  return new Blob([decodeURIComponent(body)], { type });
+}
+
 /** 브라우저 기본 사진 줄이기: 같은 형식(PNG 는 PNG, 나머지 JPEG 품질 0.85) */
 export const browserResize: Resizer = async (uri, max) => {
-  const blob = await (await fetch(uri)).blob();
-  const bmp = await createImageBitmap(blob);
+  const blob = dataUriToBlob(uri);
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(blob);
+  } catch {
+    throw new Error('사진을 열지 못했습니다(손상되었거나 지원하지 않는 형식)');
+  }
   const long = Math.max(bmp.width, bmp.height);
   if (long <= max) {
     bmp.close();
@@ -62,7 +88,17 @@ export const browserResize: Resizer = async (uri, max) => {
 async function shrinkPhotos(v: unknown, resize: Resizer, memo: Map<string, string | null>): Promise<unknown> {
   if (typeof v === 'string') {
     if (!RASTER.test(v)) return v;
-    if (!memo.has(v)) memo.set(v, await resize(v, MAX_SIDE));
+    if (!memo.has(v)) {
+      const no = memo.size + 1;
+      const kind = (RASTER.exec(v)?.[1] ?? '').toUpperCase();
+      const kb = Math.round((v.length * 3) / 4 / 1024);
+      try {
+        memo.set(v, await resize(v, MAX_SIDE));
+      } catch (e) {
+        const why = e instanceof Error && e.message ? e.message : String(e);
+        throw new ConvertError(`[사진 줄이기 단계] ${no}번째 사진(${kind}, 약 ${kb}KB)을 줄이지 못했습니다: ${why}`);
+      }
+    }
     return memo.get(v) ?? v;
   }
   if (Array.isArray(v)) {
@@ -77,13 +113,23 @@ async function shrinkPhotos(v: unknown, resize: Resizer, memo: Map<string, strin
 }
 
 export async function convertSimHtml(src: string, before: number, resize: Resizer = browserResize): Promise<ConvertResult> {
-  if (!/^\s*<!doctype html/i.test(src)) throw new ConvertError('HTML 파일이 아닙니다.');
+  try {
+    return await convertInner(src, before, resize);
+  } catch (e) {
+    if (e instanceof ConvertError) throw e;
+    const why = e instanceof Error && e.message ? `${e.name}: ${e.message}` : String(e);
+    throw new ConvertError(`[변환 단계] 예상하지 못한 오류로 변환하지 못했습니다: ${why}`);
+  }
+}
+
+async function convertInner(src: string, before: number, resize: Resizer): Promise<ConvertResult> {
+  if (!/^\s*<!doctype html/i.test(src)) throw new ConvertError('[파일 형식 확인 단계] HTML 파일이 아닙니다(<!doctype html> 로 시작하지 않음).');
   const a = src.indexOf(MARK);
-  if (a < 0) throw new ConvertError('3D 음영분석 파일 형식(window.SCENE_DATA)이 아닙니다. V7 형식 HTML 을 골라 주세요.');
+  if (a < 0) throw new ConvertError('[파일 형식 확인 단계] 3D 음영분석 파일 형식(window.SCENE_DATA)이 아닙니다. V7 형식 HTML 을 골라 주세요.');
   const start = a + MARK.length;
   const end = src.indexOf('</script>', start);
-  if (end < 0) throw new ConvertError('장면 데이터의 끝을 찾지 못했습니다.');
-  if (!src.includes('id="tab-analysis"')) throw new ConvertError('음영 분석 화면(tab-analysis)이 없는 파일입니다. V7 형식 HTML 을 골라 주세요.');
+  if (end < 0) throw new ConvertError('[파일 형식 확인 단계] 장면 데이터의 끝을 찾지 못했습니다.');
+  if (!src.includes('id="tab-analysis"')) throw new ConvertError('[파일 형식 확인 단계] 음영 분석 화면(tab-analysis)이 없는 파일입니다. V7 형식 HTML 을 골라 주세요.');
 
   let html = src.replace(/<\/head>/i, `${VIEWER_CSS}</head>`);
   const bi = html.lastIndexOf('</body>');
@@ -97,8 +143,8 @@ export async function convertSimHtml(src: string, before: number, resize: Resize
     let data: unknown;
     try {
       data = JSON.parse(raw);
-    } catch {
-      throw new ConvertError('장면 데이터를 읽지 못했습니다(JSON 형식 아님).');
+    } catch (e) {
+      throw new ConvertError(`[장면 데이터 읽기 단계] 장면 데이터를 읽지 못했습니다(JSON 형식 아님: ${e instanceof Error ? e.message : e}).`);
     }
     const memo = new Map<string, string | null>();
     data = await shrinkPhotos(data, resize, memo);
@@ -112,7 +158,7 @@ export async function convertSimHtml(src: string, before: number, resize: Resize
   }
 
   const after = new Blob([html]).size;
-  if (after > SIM_MAX) throw new ConvertError(`변환 후 ${(after / 1048576).toFixed(1)}MB 로 25MB 를 넘습니다.`);
+  if (after > SIM_MAX) throw new ConvertError(`[크기 확인 단계] 변환 후 ${(after / 1048576).toFixed(1)}MB 로 25MB 를 넘습니다.`);
 
   const has = (s: string) => html.includes(s);
   const kept = [

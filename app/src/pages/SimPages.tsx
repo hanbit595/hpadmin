@@ -574,10 +574,15 @@ function ViewerCard({
     if (!/\.html?$/i.test(file.name)) return setErr('HTML 파일(.html)을 골라 주세요.');
     setBusy('변환 중…');
     try {
-      const text = await file.text();
+      let text: string;
+      try {
+        text = await file.text();
+      } catch (e) {
+        throw new ConvertError(`[파일 읽기 단계] 파일을 읽지 못했습니다: ${e instanceof Error ? e.message : e}`);
+      }
       setRes(await convertSimHtml(text, file.size));
     } catch (e) {
-      setErr(e instanceof ConvertError ? e.message : '파일을 변환하지 못했습니다.');
+      setErr(e instanceof ConvertError ? e.message : `변환하지 못했습니다: ${e instanceof Error ? e.message : e}`);
     } finally {
       setBusy('');
     }

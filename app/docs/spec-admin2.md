@@ -298,6 +298,7 @@
   API /api/sim/{lang}(목록 GET·새로 POST)·/{slug}(GET·PUT 바뀐 칸만·DELETE)·/{slug}/viewer(POST 변환본 바이트). 설정 = 언어별 site.yml
   simulation_public·simulation_intro(/api/settings 저장). audit sim_create·sim_save·sim_delete·sim_viewer.
   3D 파일 변환은 브라우저 안에서만(src/sim/convert.ts, 원본 편집용 파일은 서버로 안 보내고 홈페이지에 원본 다운로드 링크도 없음).
+  파일 안 data: 사진은 fetch 로 읽지 않고 base64 를 직접 풀어 처리한다(CSP connect-src 'self' 유지, 2026-12-08). 변환 실패 시 실패 단계와 이유를 한국어로 표시.
   (2026-12-08 변경) 화면 내용은 그대로: SCENE_DATA 의 현장 사진·항공사진·도면 배경·3D 형상을 지우지 않는다. 편집 기능만 숨긴다 =
   도면 편집·파일 탭(파일 불러오기·JSON/GLB/PNG/SVG 내보내기)·되돌리기·다시 실행·편집 모델 표시·편집본 HTML 저장·평면 편집·녹화용 화면.
   음영 분석 탭(3D 회전·확대·시간대 재생·날짜·범례·화면 표시)은 남긴다. 우클릭·저장 방지 장치는 넣지 않는다.
