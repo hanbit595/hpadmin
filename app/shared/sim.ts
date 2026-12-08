@@ -67,10 +67,3 @@ export function checkSim(fm: Record<string, unknown>, slug: string): string | nu
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '날짜는 YYYY-MM-DD 형식이어야 합니다.';
   return null;
 }
-
-/** 3D 파일 안전 검사(빌드와 같음). 문제가 있으면 한국어 문구 */
-export function checkViewer(text: string, size: number): string | null {
-  if (size > SIM_MAX) return `3D 파일이 25MB 를 넘습니다(${(size / 1048576).toFixed(1)}MB).`;
-  if (!/^\s*(<!doctype html|<html)/i.test(text)) return 'HTML 파일이 아닙니다.';
-  return null;
-}

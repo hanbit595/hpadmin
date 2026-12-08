@@ -11,6 +11,8 @@ import RichEditor, { type BodyMode } from '../editor/RichEditor';
 import { pathOf } from '../nav';
 import { linkClick, navigate, setLeaveGuard } from '../router';
 import { ConvertError, convertSimHtml, type ConvertResult } from '../sim/convert';
+import { uploadViewer } from '../sim/upload';
+import { partsDir } from '../../shared/simloader';
 import { addImages, sizeLabel, uploadUsed } from '../upload';
 import { ImageField } from './fields';
 
@@ -602,7 +604,7 @@ function ViewerCard({
     if (!res) return;
     setBusy('저장 중…');
     setErr('');
-    const r = await request<{ path: string; size: number }>('POST', `/api/sim/${lang}/${slug}/viewer`, new Blob([res.html], { type: 'text/html' }));
+    const r = await uploadViewer(lang, slug, res.html, setBusy);
     if (r.status === 401) return onExpired();
     if (!r.ok || !r.data) {
       setBusy('');
@@ -610,7 +612,7 @@ function ViewerCard({
     }
     await onSaved(r.data.path);
     setBusy('');
-    setDone(`저장했습니다: ${r.data.path} (${sizeLabel(r.data.size)})`);
+    setDone(`저장했습니다: ${r.data.path} (보기 전용본 ${sizeLabel(r.data.raw)} → 압축 ${sizeLabel(r.data.size)}, 조각 ${r.data.parts}개)`);
     setRes(null);
   }
 
@@ -620,7 +622,7 @@ function ViewerCard({
       <p className="muted">
         음영분석 HTML(V7 형식)을 고르면 <b>이 브라우저 안에서</b> 화면 내용(현장 사진·항공사진·도면 배경 포함)은 그대로 두고 편집 기능(수정·저장·내보내기·
         파일 불러오기)만 숨긴 보기 전용본으로 바꿉니다. 10MB 가 넘으면 안의 사진만 긴 변 1920px 로 줄입니다. 원본 편집용 파일은 서버로 보내지 않습니다.
-        저장 위치: /{viewerFile(slug)} (국·영 같은 주소 이름이면 함께 씀)
+        저장할 때 압축해 여러 조각으로 나눠 올립니다. 저장 위치: /{viewerFile(slug)}(불러오기 화면) + /{partsDir(slug)}/(압축 조각) (국·영 같은 주소 이름이면 함께 씀)
       </p>
       {current && (
         <p>

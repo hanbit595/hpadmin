@@ -153,14 +153,51 @@ export async function headCommit(env: Env): Promise<string> {
   return ((await res.json()) as { object: { sha: string } }).object.sha;
 }
 
-/** 여러 파일을 한 커밋으로 저장·삭제(text=null 이면 삭제). parent = 읽을 때의 커밋.
+/** 저장소에 blob 만 만든다(커밋 전). b64 = 이미 base64 인 내용(브라우저가 인코딩해서 보냄).
+ *  큰 내용을 다시 해독·인코딩하지 않도록 요청 본문을 문자열로 바로 잇는다(무료 요금제 CPU 한도, 2026-12-08). b64 는 호출 쪽에서 문자 검사 */
+export async function createBlob(env: Env, b64: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${API}/repos/${REPO}/git/blobs`, {
+      method: 'POST',
+      headers: headers(env, { 'Content-Type': 'application/json' }),
+      body: '{"encoding":"base64","content":"' + b64 + '"}',
+    });
+  } catch {
+    throw new ContentError(502, 'GitHub 에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  }
+  if (!res.ok) throw writeError(res);
+  return ((await res.json()) as { sha: string }).sha;
+}
+
+/** 폴더 안 파일 목록(경로·sha). 폴더가 없으면 [] */
+export async function listDir(env: Env, path: string): Promise<{ path: string; sha: string; size: number }[]> {
+  const res = await call(env, 'GET', `${contentsPath(path)}?ref=${enc(contentBranch(env))}`);
+  if (res.status === 404) return [];
+  if (!res.ok) throw writeError(res);
+  const j = (await res.json()) as unknown;
+  if (!Array.isArray(j)) return [];
+  return (j as { type: string; path: string; sha: string; size: number }[]).filter((e) => e.type === 'file').map((e) => ({ path: e.path, sha: e.sha, size: e.size }));
+}
+
+/** 여러 파일을 한 커밋으로 저장·삭제(text=null 이면 삭제, sha 를 주면 이미 만든 blob). parent = 읽을 때의 커밋.
  *  그 사이 브랜치가 움직였으면 409(다른 사람이 먼저 고침) */
-export async function commitFiles(env: Env, parent: string, files: { path: string; text: string | null }[], message: string): Promise<string> {
+export async function commitFiles(
+  env: Env,
+  parent: string,
+  files: ({ path: string; text: string | null } | { path: string; sha: string })[],
+  message: string,
+): Promise<string> {
   const branch = contentBranch(env);
   const pc = await call(env, 'GET', `/repos/${REPO}/git/commits/${parent}`);
   if (!pc.ok) throw writeError(pc);
   const baseTree = ((await pc.json()) as { tree: { sha: string } }).tree.sha;
-  const tree = files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', ...(f.text === null ? { sha: null } : { content: f.text }) }));
+  const tree = files.map((f) => ({
+    path: f.path,
+    mode: '100644',
+    type: 'blob',
+    ...('sha' in f ? { sha: f.sha } : f.text === null ? { sha: null } : { content: f.text }),
+  }));
   const tr = await call(env, 'POST', `/repos/${REPO}/git/trees`, { base_tree: baseTree, tree });
   if (!tr.ok) throw writeError(tr);
   const treeSha = ((await tr.json()) as { sha: string }).sha;
