@@ -54,6 +54,7 @@ const VIEWER_CSS = `<style id="sim-viewer-css">
 #app>.layout{display:block!important;flex:1 1 auto;min-height:0!important;height:auto!important}
 #app>.layout>aside{display:none!important}
 #app>.layout>#view{height:100%!important;min-height:0!important;width:100%}
+@media(max-height:560px){#app{height:auto}#app>.layout{flex:none}#app>.layout>#view{height:420px!important;min-height:420px!important}}
 </style>`;
 
 const VIEWER_JS = `<script id="sim-viewer-js">(function(){
