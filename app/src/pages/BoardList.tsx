@@ -217,8 +217,8 @@ export default function BoardList({ lang, board, onExpired }: { lang: Lang; boar
                       )}
                     </div>
                   </td>
-                  <td className="col-title">
-                    <a href={edit} onClick={linkClick(edit)}>
+                  <td className={board === 'media' ? 'col-title one-line' : 'col-title'}>
+                    <a href={edit} onClick={linkClick(edit)} title={board === 'media' ? shown : undefined}>
                       {shown || '(제목 없음)'}
                     </a>
                     {r.error && <div className="row-error">{r.error}</div>}

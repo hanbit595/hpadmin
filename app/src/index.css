@@ -812,6 +812,11 @@ a.login-help {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
+/* 시공사례: 홈페이지 카드 제목과 같은 제목을 한 줄로(넓이가 모자라면 표 상자가 가로로 스크롤) */
+.col-title.one-line a {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .col-title a:hover {
   color: var(--navy);
   text-decoration: underline;

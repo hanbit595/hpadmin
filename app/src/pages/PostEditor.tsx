@@ -351,7 +351,7 @@ export default function PostEditor({ lang, board, name, onExpired }: { lang: Lan
               <div className="f subject-preview" aria-live="polite">
                 <span>홈페이지 표시 제목</span>
                 <div style={{ padding: '10px 12px', border: '1px solid #d5dbe5', borderRadius: 8, background: '#f6f8fb', fontWeight: 600, wordBreak: 'keep-all' }}>
-                  {subject || '(제목 없음)'}
+                  {form.title.trim() ? subject : `(${koMedia ? '현장명' : '제목'}을 입력하면 여기에 표시됩니다)`}
                 </div>
                 <small>{koMedia ? '[분류] 현장명 설비용량 ㅣ 사업구분 — 홈페이지 시공사례 목록·상세와 같은 규칙으로 입력할 때마다 바뀝니다.' : '영문은 제목을 그대로 표시합니다.'}</small>
               </div>

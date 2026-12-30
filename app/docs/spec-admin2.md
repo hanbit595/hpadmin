@@ -164,7 +164,7 @@
 | thumbnail | 전부 | | /로 시작하는 사이트 주소. 목록·메인 썸네일 1순위 |
 | summary | 전부 | | 메인 News 요약·상세 meta description 1순위 |
 | body_format | 전부 | | html 이면 본문 HTML 그대로, 없으면 markdown→HTML. html·markdown 외 값은 실패. 관리자 새 글은 html |
-| category | 국문 시공사례 | 예 | 목록(글자 1개도 허용), 허용값 태양광발전장치·BIPV·주차장태양광·기타, 1개 이상 |
+| category | 국문 시공사례 | 예 | 목록(글자 1개도 허용), 허용값 태양광발전장치·BIPV·주차장태양광·수상태양광·기타, 1개 이상 |
 | capacity, program | 국문 시공사례 | | 글자. 표시 제목 "[분류,분류] 현장명 용량 ㅣ 사업구분" |
 | (표시) | 시공사례 국·영 | | (2026-12-30) 목록 열 "제목(홈페이지 표시)" = 홈페이지와 같은 제목(국문 mediaSubject = cms_posts.compose_media_title, 영문 title). 편집 화면 입력 칸 위에 "홈페이지 표시 제목" 미리보기(입력할 때마다 바뀜) |
 | gallery | 국문 시공사례 | | 이미지 주소 목록(글자 또는 {image}) |

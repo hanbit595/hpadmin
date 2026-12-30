@@ -3,7 +3,7 @@ export type Lang = 'ko' | 'en';
 export type Board = 'notice' | 'media' | 'library';
 
 export const BOARDS: Board[] = ['notice', 'media', 'library'];
-export const CATEGORIES = ['태양광발전장치', 'BIPV', '주차장태양광', '기타'] as const;
+export const CATEGORIES = ['태양광발전장치', 'BIPV', '주차장태양광', '수상태양광', '기타'] as const;
 
 export const BOARD_KO: Record<Board, string> = { notice: '회사소식', media: '시공사례', library: 'E-Catalog' };
 export const BOARD_EN: Record<Board, string> = { notice: 'News', media: 'Projects', library: 'E-Catalog' };

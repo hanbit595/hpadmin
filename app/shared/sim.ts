@@ -7,7 +7,7 @@ export const SIM_RESERVED = ['new', 'settings'];
 /** 3D 파일: uploads/sim/<slug>.html, 25MB 이하(빌드 check_sim_files). 화면의 사진·배경은 그대로 공개(2026-12-08 규칙 변경) */
 export const SIM_MAX = 25 * 1024 * 1024;
 export const RELATED_RE = /^\/(en\/)?board\/media\/[\w.-]+\.html$/;
-export const CAT_EN: Record<string, string> = { 태양광발전장치: 'PV System', BIPV: 'BIPV', 주차장태양광: 'Solar Carport', 기타: 'Others' };
+export const CAT_EN: Record<string, string> = { 태양광발전장치: 'PV System', BIPV: 'BIPV', 주차장태양광: 'Solar Carport', 수상태양광: 'Floating PV', 기타: 'Others' };
 
 export function simDir(lang: Lang): string {
   return lang === 'en' ? 'cms/en/simulation' : 'cms/simulation';

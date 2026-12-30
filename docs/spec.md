@@ -32,7 +32,7 @@ v2.2 변경(2026-11-13, P3-4b): 2절 본문 형식(body_format), 3절 thumbnail�
 - date: "YYYY-MM-DD HH:MM:SS"(기존 글은 원래 작성 시각). "YYYY-MM-DD" 만 있으면 시각 00:00:00 으로 본다.
   목록 순서: date 최신순, 같은 date 는 파일명 역순(새 형식 YYYYMMDD-HHMMSS 가 기존 글번호보다 앞, 글번호는 숫자 크기로 비교).
 - 회사소식: title, date, thumbnail(선택), summary(선택), draft(기본 false), body(HTML)
-- 시공사례: title(현장명), category(다중 선택 목록, 허용값: 태양광발전장치/BIPV/주차장태양광/기타, 1개 이상 필수),
+- 시공사례: title(현장명), category(다중 선택 목록, 허용값: 태양광발전장치/BIPV/주차장태양광/수상태양광/기타, 1개 이상 필수),
   capacity(문자, 선택. 원래 제목의 용량 부분을 글자 그대로. 깔끔히 나눌 수 없는 기존 글은 title 에 두고 비움),
   program(사업구분, 선택), date, thumbnail(선택), gallery(이미지 목록, 선택),
   featured(메인 Our Project 노출, 기본 false), draft, body(선택)
