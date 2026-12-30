@@ -176,7 +176,7 @@ export default function BoardList({ lang, board, onExpired }: { lang: Lang; boar
           <thead>
             <tr>
               <th className="col-thumb">사진</th>
-              <th>{koMedia ? '현장명' : '제목'}</th>
+              <th>{board === 'media' ? '제목(홈페이지 표시)' : '제목'}</th>
               {koMedia && <th>분류</th>}
               <th>게시일</th>
               <th>상태</th>
@@ -201,7 +201,8 @@ export default function BoardList({ lang, board, onExpired }: { lang: Lang; boar
             )}
             {data?.items.map((r) => {
               const edit = pathOf(lang, `${board}/${r.name}`);
-              const sub = koMedia ? r.subject.replace(/^\[[^\]]*\]\s*/, '').slice(r.title.length).trim() : '';
+              // 시공사례: 홈페이지 카드·상세와 같은 제목(국문 = mediaSubject(분류·현장명·용량·사업구분), 영문 = title 통째로)
+              const shown = board === 'media' ? r.subject : r.title;
               return (
                 <tr key={r.name} className={loading ? 'dim' : ''}>
                   <td>
@@ -218,9 +219,8 @@ export default function BoardList({ lang, board, onExpired }: { lang: Lang; boar
                   </td>
                   <td className="col-title">
                     <a href={edit} onClick={linkClick(edit)}>
-                      {r.title || '(제목 없음)'}
+                      {shown || '(제목 없음)'}
                     </a>
-                    {sub && <div className="sub">{sub}</div>}
                     {r.error && <div className="row-error">{r.error}</div>}
                   </td>
                   {koMedia && <td className="col-cat">{r.category.join(', ')}</td>}

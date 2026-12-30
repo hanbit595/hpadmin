@@ -1,11 +1,12 @@
 // 3D 파일(보기 전용본) 올리기: gzip 압축 → 750KB 조각 → 조각마다 base64 로 POST …/viewer/part → 마지막에 POST …/viewer 로 한 커밋.
 // 큰 파일을 한 번에 보내면 무료 요금제 서버 CPU 한도로 503 이 나서 바꿈(2026-12-08). 형식은 shared/simloader.ts
+// (2026-12-30) 올리는 것은 변환기가 만든 꾸러미(pack, 바이트). title = 로더 첫 화면 제목
 import { request, type ApiResult } from '../api';
 import { MAX_PARTS, PART_BYTES } from '../../shared/simloader';
 import { SIM_MAX } from '../../shared/sim';
 
-export async function gzipText(text: string): Promise<Uint8Array> {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+export async function gzipText(data: string | Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -25,14 +26,14 @@ export interface ViewerSaved {
 }
 
 /** progress(단계 문구) 로 진행 상황을 알린다. 실패하면 단계·이유가 든 한국어 문구 */
-export async function uploadViewer(lang: string, slug: string, html: string, progress: (t: string) => void): Promise<ApiResult<ViewerSaved>> {
-  const raw = new Blob([html]).size;
+export async function uploadViewer(lang: string, slug: string, pack: Uint8Array, title: string, progress: (t: string) => void): Promise<ApiResult<ViewerSaved>> {
+  const raw = pack.length;
   if (raw > SIM_MAX) return { ok: false, status: 413, error: `[압축 단계] 3D 파일이 25MB 를 넘습니다(${(raw / 1048576).toFixed(1)}MB).` };
   if (typeof CompressionStream === 'undefined') return { ok: false, status: 0, error: '[압축 단계] 이 브라우저는 압축 기능(CompressionStream)을 지원하지 않습니다. 최신 크롬·엣지로 열어 주세요.' };
   progress('압축 중…');
   let gz: Uint8Array;
   try {
-    gz = await gzipText(html);
+    gz = await gzipText(pack);
   } catch (e) {
     return { ok: false, status: 0, error: `[압축 단계] 압축하지 못했습니다: ${e instanceof Error ? e.message : e}` };
   }
@@ -54,7 +55,7 @@ export async function uploadViewer(lang: string, slug: string, html: string, pro
   progress('저장소에 저장 중…');
   let r: ApiResult<ViewerSaved> | null = null;
   for (let t = 0; t < 3; t++) {
-    r = await request<ViewerSaved>('POST', `/api/sim/${lang}/${slug}/viewer`, { parts, size: gz.length, raw });
+    r = await request<ViewerSaved>('POST', `/api/sim/${lang}/${slug}/viewer`, { parts, size: gz.length, raw, title });
     if (r.ok || (r.status !== 0 && r.status < 500)) break;
     await wait(2000 * (t + 1));
   }

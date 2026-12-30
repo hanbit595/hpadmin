@@ -347,6 +347,15 @@ export default function PostEditor({ lang, board, name, onExpired }: { lang: Lan
       <div className="ed-cols">
         <section aria-label="입력" className={`ed-main${tab === 'input' ? ' show' : ''}`}>
           <div className="ed-card">
+            {board === 'media' && (
+              <div className="f subject-preview" aria-live="polite">
+                <span>홈페이지 표시 제목</span>
+                <div style={{ padding: '10px 12px', border: '1px solid #d5dbe5', borderRadius: 8, background: '#f6f8fb', fontWeight: 600, wordBreak: 'keep-all' }}>
+                  {subject || '(제목 없음)'}
+                </div>
+                <small>{koMedia ? '[분류] 현장명 설비용량 ㅣ 사업구분 — 홈페이지 시공사례 목록·상세와 같은 규칙으로 입력할 때마다 바뀝니다.' : '영문은 제목을 그대로 표시합니다.'}</small>
+              </div>
+            )}
             <label className="f">
               <span>
                 {koMedia ? '현장명' : '제목'} <em>*</em>
@@ -399,7 +408,6 @@ export default function PostEditor({ lang, board, name, onExpired }: { lang: Lan
                 <input type="datetime-local" step={1} value={toInput(form.date)} onChange={(e) => set('date', fromInput(e.target.value))} />
               </label>
             </div>
-            {koMedia && <small className="f-help">홈페이지 표시 제목: {subject}</small>}
 
             {board === 'library' && (
               <PdfField label="E-Catalog PDF" required value={form.file} onChange={(v) => set('file', v)} onError={showError} />

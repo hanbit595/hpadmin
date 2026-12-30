@@ -10,10 +10,14 @@
 <script>
 // 시뮬레이션 3D 파일 미리보기 틀. 관리자 화면이 sandbox(allow-scripts, 다른 출처) iframe 으로 열고 변환본 HTML 을 postMessage 로 보낸다.
 // 이 주소만 인라인 스크립트를 허용하고 외부 연결은 막는다(public/_headers).
+// (2026-12-30) 꾸러미 형식: simGz(압축본) + simLoader(홈페이지와 같은 로더 HTML). 로더가 window.__hbSimGz 를 보고 조각을 받지 않고 푼다.
 addEventListener('message', function (e) {
-  if (e.source !== parent || !e.data || typeof e.data.simHtml !== 'string') return;
+  if (e.source !== parent || !e.data) return;
+  var html = e.data.simHtml;
+  if (e.data.simGz && typeof e.data.simLoader === 'string') { window.__hbSimGz = e.data.simGz; html = e.data.simLoader; }
+  if (typeof html !== 'string') return;
   document.open();
-  document.write(e.data.simHtml);
+  document.write(html);
   document.close();
 });
 parent.postMessage({ simPreviewReady: true }, '*');

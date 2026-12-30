@@ -11,8 +11,8 @@ import RichEditor, { type BodyMode } from '../editor/RichEditor';
 import { pathOf } from '../nav';
 import { linkClick, navigate, setLeaveGuard } from '../router';
 import { ConvertError, convertSimHtml, type ConvertResult } from '../sim/convert';
-import { uploadViewer } from '../sim/upload';
-import { partsDir } from '../../shared/simloader';
+import { gzipText, uploadViewer } from '../sim/upload';
+import { loaderHtml, partsDir } from '../../shared/simloader';
 import { addImages, sizeLabel, uploadUsed } from '../upload';
 import { ImageField } from './fields';
 
@@ -594,7 +594,8 @@ function ViewerCard({
   useEffect(() => {
     if (!res) return;
     const on = (e: MessageEvent) => {
-      if (e.source === frame.current?.contentWindow && e.data?.simPreviewReady) frame.current?.contentWindow?.postMessage({ simHtml: res.html }, '*');
+      if (e.source === frame.current?.contentWindow && e.data?.simPreviewReady)
+        void gzipText(res.pack).then((gz) => frame.current?.contentWindow?.postMessage({ simGz: gz, simLoader: loaderHtml(1, 'preview', gz.length, res.pack.length, res.title) }, '*'));
     };
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);
@@ -604,7 +605,7 @@ function ViewerCard({
     if (!res) return;
     setBusy('저장 중…');
     setErr('');
-    const r = await uploadViewer(lang, slug, res.html, setBusy);
+    const r = await uploadViewer(lang, slug, res.pack, res.title, setBusy);
     if (r.status === 401) return onExpired();
     if (!r.ok || !r.data) {
       setBusy('');
@@ -612,7 +613,7 @@ function ViewerCard({
     }
     await onSaved(r.data.path);
     setBusy('');
-    setDone(`저장했습니다: ${r.data.path} (보기 전용본 ${sizeLabel(r.data.raw)} → 압축 ${sizeLabel(r.data.size)}, 조각 ${r.data.parts}개)`);
+    setDone(`저장했습니다: ${r.data.path} (꾸러미 ${sizeLabel(r.data.raw)} → 압축 ${sizeLabel(r.data.size)}, 조각 ${r.data.parts}개)`);
     setRes(null);
   }
 
@@ -620,8 +621,9 @@ function ViewerCard({
     <div className="ed-card">
       <h2 className="doc-card-title">3D 파일 (보기 전용으로 변환해 올림)</h2>
       <p className="muted">
-        음영분석 HTML(V7 형식)을 고르면 <b>이 브라우저 안에서</b> 화면 내용(현장 사진·항공사진·도면 배경 포함)은 그대로 두고 편집 기능(수정·저장·내보내기·
-        파일 불러오기)만 숨긴 보기 전용본으로 바꿉니다. 10MB 가 넘으면 안의 사진만 긴 변 1920px 로 줄입니다. 원본 편집용 파일은 서버로 보내지 않습니다.
+        음영분석 HTML(V7 형식)을 고르면 <b>이 브라우저 안에서</b> 보기 전용본으로 바꿉니다: 왼쪽 정보 패널은 숨기고 3D 화면을 가로 전체로, 모듈 음영 색상은
+        항상 켜고 열 때 선택 날짜 음영을 자동 계산합니다. 화면 내용(사진·항공사진·도면 배경·모듈 배치)은 그대로 두고 편집 기능은 뺍니다.
+        용량 줄이기: 코드 압축, 사진 WebP(긴 변 2048px), 3D 형상 이진 자료, 화면에서 열 수 없는 자료 제거. 원본 편집용 파일은 서버로 보내지 않습니다.
         저장할 때 압축해 여러 조각으로 나눠 올립니다. 저장 위치: /{viewerFile(slug)}(불러오기 화면) + /{partsDir(slug)}/(압축 조각) (국·영 같은 주소 이름이면 함께 씀)
       </p>
       {current && (
@@ -658,9 +660,17 @@ function ViewerCard({
           <div className="notice notice-ok" role="status">
             <b>변환 결과</b> — {name}
             <br />
-            크기: {sizeLabel(res.before)} → <b>{sizeLabel(res.after)}</b>
-            {res.after > 10 * 1024 * 1024 && (res.resized > 0 ? ` · 10MB 초과라 사진 ${res.resized}장을 긴 변 1920px 로 줄임` : ' · 10MB 초과(사진이 이미 1920px 이하라 줄이지 않음)')}
+            내려받는 크기(압축): {sizeLabel(res.steps[0]?.gz || res.before)} → <b>{sizeLabel(res.after)}</b>
+            {res.resized > 0 && ` · 사진 ${res.resized}장 WebP`}
             <br />
+            단계별: {res.steps.map((s) => `${s.label} ${sizeLabel(s.gz)}`).join(' → ')}
+            <br />
+            {res.dropped.length > 0 && (
+              <>
+                화면에서 열 수 없어 뺀 자료: {res.dropped.join(' · ')}
+                <br />
+              </>
+            )}
             숨긴 편집 기능: {res.removed.join(' · ') || '없음'}
             <br />
             남은 기능: {res.kept.join(' · ')}

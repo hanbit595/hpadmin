@@ -2,7 +2,7 @@
 // 사례 = cms/(en/)simulation/<slug>.md (머리말 + 설명 HTML), 3D 파일 = uploads/sim/<slug>.html(브라우저에서 변환한 보기 전용본만 받음)
 import { CATEGORIES, isLang, type Lang } from '../../../shared/boards';
 import { SIM_MAX, SIM_RESERVED, SIM_SLUG_RE, checkSim, simDir, simPath, viewerFile, youtubeId } from '../../../shared/sim';
-import { MAX_PARTS, PART_BYTES, loaderHtml, partPath, partsDir } from '../../../shared/simloader';
+import { MAX_PARTS, PART_BYTES, cleanTitle, loaderHtml, partPath, partsDir } from '../../../shared/simloader';
 import { ContentError, NAME, OWNER, commitFiles, contentBranch, createBlob, deleteFile, fileSha, getFile, graphql, headCommit, listDir, putFile } from '../../../server/content';
 import { FormatError, editFrontMatter, newMd, parseMd, rebuild } from '../../../server/frontmatter';
 import { fail, json, readJson, type Env } from '../../../server/http';
@@ -164,7 +164,7 @@ async function remove(env: Env, request: Request, user: SessionUser, lang: Lang,
 // 3D 파일 저장(2026-12-08 변경, 무료 요금제 CPU 한도 때문에 큰 파일 한 번에 받기 → 조각 방식):
 // 1) 브라우저가 보기 전용본을 gzip 압축해 750KB 조각으로 나누고, 조각마다 base64 문자로 POST …/viewer/part?i=N
 //    → 서버는 문자 검사만 하고 그대로 GitHub blob 으로 만든다(해독·인코딩 없음). blob sha 를 돌려준다.
-// 2) 마지막에 POST …/viewer {parts:[{sha,size}], size, raw} → blob 크기 확인 후 로더 + 조각을 한 커밋으로 저장, 남는 옛 조각은 삭제.
+// 2) 마지막에 POST …/viewer {parts:[{sha,size}], size, raw, title(로더 첫 화면 제목, 선택)} → blob 크기 확인 후 로더 + 조각을 한 커밋으로 저장, 남는 옛 조각은 삭제.
 const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 
@@ -210,7 +210,7 @@ async function commitViewer(env: Env, request: Request, user: SessionUser, lang:
     const parent = await headCommit(env);
     const old = await listDir(env, partsDir(slug));
     const files = [
-      { path, text: loaderHtml(parts.length, v, total, raw) },
+      { path, text: loaderHtml(parts.length, v, total, raw, cleanTitle(input?.title)) },
       ...parts.map((p, k) => ({ path: partPath(slug, k), sha: p.sha as string })),
       ...old.filter((o) => !keep.has(o.path)).map((o) => ({ path: o.path, text: null })),
     ];

@@ -166,6 +166,7 @@
 | body_format | 전부 | | html 이면 본문 HTML 그대로, 없으면 markdown→HTML. html·markdown 외 값은 실패. 관리자 새 글은 html |
 | category | 국문 시공사례 | 예 | 목록(글자 1개도 허용), 허용값 태양광발전장치·BIPV·주차장태양광·기타, 1개 이상 |
 | capacity, program | 국문 시공사례 | | 글자. 표시 제목 "[분류,분류] 현장명 용량 ㅣ 사업구분" |
+| (표시) | 시공사례 국·영 | | (2026-12-30) 목록 열 "제목(홈페이지 표시)" = 홈페이지와 같은 제목(국문 mediaSubject = cms_posts.compose_media_title, 영문 title). 편집 화면 입력 칸 위에 "홈페이지 표시 제목" 미리보기(입력할 때마다 바뀜) |
 | gallery | 국문 시공사례 | | 이미지 주소 목록(글자 또는 {image}) |
 | featured, featured_order, featured_image | 국문 시공사례 | | 불리언 / 정수(불리언 금지) / 주소 |
 | featured_label, featured_text | 국문 시공사례 | | 기존 글 전용. 관리자 화면에 없음, 그대로 보존 |
@@ -307,7 +308,15 @@
   조각마다 base64 로 보냄(서버는 문자 검사 후 그대로 blob 생성, 해독·인코딩 없음) → 마지막 요청에서 blob 크기 확인 후 uploads/sim/<slug>.html(작은 로더) +
   uploads/sim/<slug>/NNN.bin 을 한 커밋으로 저장, 남는 옛 조각 삭제. 로더가 조각을 받아 풀어(DecompressionStream) 같은 문서에 그대로 씀(shared/simloader.ts).
   홈페이지 빌드(cms_sim.check_sim_files)가 조각 수·크기·gzip 을 검사하고, 로더에만 connect-src 'self' CSP 를 넣는다. 같은 slug 국·영은 3D 파일 공유,
-  사례 삭제 때 다른 언어가 안 쓰면 3D 파일도 삭제. 미리보기: /sim-preview(sandbox allow-scripts iframe, postMessage 로 변환본 받음,
+  사례 삭제 때 다른 언어가 안 쓰면 3D 파일도 삭제.
+  (2026-12-30 변경) 보기 전용 화면: 왼쪽 정보 패널은 화면에서만 숨김(요소 유지) → 3D 화면 가로 전체. 상단 제목줄·3D 화면 위 버튼·나침반·시간 재생바·범례 유지.
+  모듈 음영 색상 표시 항상 켬(끌 수 없음), 음영 계산(수목·건물·배열 간) 켬, 3D 화면을 띄운 뒤 기본 날짜로 "선택 날짜 계산" 자동 실행(해가 진 시각이면 12:00 으로).
+  용량 줄이기(src/sim/convert.ts, 단계마다 gzip 크기 표시): 1) 화면에서 열 수 없는 자료 제거(파일 탭 안 근거 사진, 도면 편집 탭에서만 고르는 다른 바닥 배경,
+  html,body !important 로 덮어써져 안 쓰이는 글꼴) + 코드 압축(terser, 라이선스 주석 유지) + CSS 공백 정리 2) 사진·배경 WebP(안 되면 JPEG) 긴 변 2048px·품질 0.8(작아질 때만)
+  3) SURVEY_MODEL 좌표 1mm 정수·성분별 차분·varint, 삼각형 번호 차분(감는 방향 유지), 큰 data: 자료는 이진으로 → "꾸러미"(HBP1 머리 + HTML + 자료) 4) 로더가 제목·진행률
+  첫 화면을 먼저 띄우고 꾸러미를 풀어 원래 data:·base64 모양으로 되돌려 씀(이전 형식 HTML 압축본도 열림) 5) 해상도 배율 최대 2(767px 이하 1.5, 원본이 더 낮으면 원본),
+  그림자 지도는 767px 이하에서만 최대 2048(PC 는 원본 — 낮추면 그림자 경계가 달라짐). 장면 수치는 소수 6자리 반올림(화면 픽셀 차이 없음).
+  …/viewer 요청에 title(로더 제목, 태그 제거·120자) 추가, data-raw = 꾸러미 크기. 미리보기는 홈페이지와 같은 로더에 압축본을 넘겨(window.__hbSimGz) 연다. 미리보기: /sim-preview(sandbox allow-scripts iframe, postMessage 로 변환본 받음,
   이 주소만 인라인 스크립트 허용·외부 연결 차단 CSP). 관리자 화면 CSP 에 frame-src youtube-nocookie.com, img-src i.ytimg.com 추가.
 - 문의함 /api/inquiries: 목록·상세(열면 신규→확인)·상태·메모·CSV(export)·1년 지난 완료 삭제(purge, 관리자). audit inquiry_update·inquiry_export·inquiry_purge.
 
